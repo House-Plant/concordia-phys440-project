@@ -1,5 +1,8 @@
 """Parameters specific to the atmospheric decay module (SI units)."""
 
+# you need to specify the module you want to use here in the config, this is how the algorithm knows how to use it.
+# default_module_paths = {"ccp": "src/tools/module/config/module_config.py"}
+
 config = {
     "model": "stochastic_shell_decay",
     "parameters": {
