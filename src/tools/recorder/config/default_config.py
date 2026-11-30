@@ -4,3 +4,6 @@
 # module_name = "tools.module.module"
 
 module_name = "tools.recorder.recorder"
+
+# Relative to the working directory; replaced when a new recorder is initialized.
+output_path = "results/simulation.csv"

@@ -1,5 +1,3 @@
-"""Collision-sampling module template following the simulation contract."""
-
 from pathlib import Path
 from runpy import run_path
 
@@ -7,24 +5,18 @@ import numpy as np
 
 from tools.core.state import SimulationState
 
-"""Monte Carlo simulation of collisions between orbital objects."""
-
 
 class CollisionModule:
     """Sample feasible collisions without modifying object populations."""
 
-    # ------------------------------------------------------------
     # 1. INITIALIZATION
-    # ------------------------------------------------------------
 
     def __init__(self, module_config):
         """Initialize the collision model using its configuration."""
 
         self.config = module_config
 
-    # ------------------------------------------------------------
     # 2. COLLISION CROSS-SECTION
-    # ------------------------------------------------------------
 
     @staticmethod
     def collision_cross_section(r_A, r_B):
@@ -45,9 +37,7 @@ class CollisionModule:
 
         return np.pi * (r_A + r_B) ** 2
 
-    # ------------------------------------------------------------
     # 3. NUMBER OF POSSIBLE COLLISION PAIRS
-    # ------------------------------------------------------------
 
     @staticmethod
     def number_of_pairs(N_A, N_B, same_population=False):
@@ -58,9 +48,7 @@ class CollisionModule:
 
         return N_A * N_B
 
-    # ------------------------------------------------------------
     # 4. COLLISION RATE
-    # ------------------------------------------------------------
 
     @staticmethod
     def collision_rate(number_pairs, sigma_AB, v_rel, V_shell):
@@ -85,9 +73,7 @@ class CollisionModule:
 
         return number_pairs * sigma_AB * v_rel / V_shell
 
-    # ------------------------------------------------------------
     # 5. IDENTIFY OBJECT POPULATIONS WITHIN A SHELL
-    # ------------------------------------------------------------
 
     @staticmethod
     def get_shell_entities(state, shell):
@@ -121,9 +107,7 @@ class CollisionModule:
 
         return entities, counts
 
-    # ------------------------------------------------------------
     # 6. DETERMINE OBJECT COLLISION RADII
-    # ------------------------------------------------------------
 
     @staticmethod
     def get_collision_radius(state, entity):
@@ -144,9 +128,7 @@ class CollisionModule:
 
         return radius
 
-    # ------------------------------------------------------------
     # 7. IDENTIFY ENABLED COLLISION CATEGORIES
-    # ------------------------------------------------------------
 
     def collision_enabled(self, entity_A, entity_B):
         """Check whether a collision category is enabled."""
@@ -166,9 +148,7 @@ class CollisionModule:
 
         return getattr(self.config, category)
 
-    # ------------------------------------------------------------
     # 8. CONSTRUCT POSSIBLE COLLISION CHANNELS
-    # ------------------------------------------------------------
 
     def get_collision_channels(self, state, entities, shell):
         """Construct unique collision pairs and their rate coefficients."""
@@ -196,9 +176,7 @@ class CollisionModule:
 
         return channels, np.asarray(coefficients, dtype=float)
 
-    # ------------------------------------------------------------
     # 9. CALCULATE COLLISION RATES
-    # ------------------------------------------------------------
 
     def get_collision_rates(self, channels, coefficients, counts):
         """Calculate instantaneous rates for all collision channels."""
@@ -219,9 +197,7 @@ class CollisionModule:
 
         return rates
 
-    # ------------------------------------------------------------
     # 10. MONTE CARLO COLLISION SAMPLING
-    # ------------------------------------------------------------
 
     def sample_shell_collisions(self, state, shell, rng):
         """Randomly sample feasible collision events in one shell."""
@@ -283,9 +259,7 @@ class CollisionModule:
 
         return collisions
 
-    # ------------------------------------------------------------
     # 11. SIMULATION STEP
-    # ------------------------------------------------------------
 
     def step(self, state: SimulationState) -> None:
         """Execute the collision model over one simulation timestep."""

@@ -58,6 +58,7 @@ class controller:
         self.atmosphere.step(self.state)
         self.state.time += dt
         self.recorder.step(self.state)
+
         return self.state
 
     def _build_state(
