@@ -1,11 +1,7 @@
-"""Atmospheric-decay configuration template"""
+"""Parameters for the atmospheric decay module."""
 
-config = {
-    "model": "template",
-    "parameters": {
-        # place to put fixed parameters, maybe even function references if you want
-    },
-    "input_paths": {
-        # place to put input paths to recall raw data
-    },
-}
+module_name = "tools.atmosphere.atmosphere"
+
+earth_mu_m3_s2 = 3.986004418e14
+earth_radius_m = 6371000.0
+debris_drag_coefficient = 2.2
