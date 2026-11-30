@@ -1,24 +1,86 @@
-"""Atmospheric-decay module template following the simulation contract."""
+"""Stochastic atmospheric decay for the shared orbital shell model."""
 
-from pathlib import Path
-from runpy import run_path
+import numpy as np
 
 from tools.core.state import SimulationState
 
 
 class AtmosphereModule:
-    """Apply atmospheric shell transfers and reentry losses."""
+    """Move objects down one shell per step, preserving their histogram bins."""
 
     def __init__(self, module_config):
-        self.config = module_config  # Module config which you design.
-        # Can be accessed similar to how you access a normal module or class object
-        # TODO: This must take the module config file only via the module config input here.
-        # The module config is entriely your design choice. Put everything and anything you
-        # need to get your model set up. Please AVOID using global variables that would be
-        # in the state class or the global config (see the docs, architecture for a better idea)
-        return
+        self.config = module_config
+        parameters = module_config["parameters"]
+        self.mu = float(parameters["earth_mu_m3_s2"])
+        self.earth_radius = float(parameters["earth_radius_m"])
+        self.debris_cd = float(parameters["debris_drag_coefficient"])
+        self.removed_this_step = 0
+        if not all(np.isfinite(x) and x > 0 for x in
+                   (self.mu, self.earth_radius, self.debris_cd)):
+            raise ValueError("Atmosphere parameters must be finite and positive.")
+
+    def decay_rate(self, altitude, density, area_to_mass, cd):
+        """Equation 8: signed altitude loss in metres per second."""
+        return -cd * area_to_mass * density * np.sqrt(
+            self.mu * (self.earth_radius + altitude)
+        )
+
+    def transition_probability(self, altitude, density, area_to_mass, cd, width, dt):
+        """Equations 12 and 13, evaluated without dividing by zero density."""
+        rate = self.decay_rate(altitude, density, area_to_mass, cd)
+        return -np.expm1(-np.abs(rate) * dt / width)
 
     def step(self, state: SimulationState) -> None:
-        # TODO: This is the only method that will be called by the controller. This should
-        # perform your entire model simulation step over dt (start by accessing state.dt and setting dt = state.dt)
-        return
+        dt = state.dt  # seconds
+        edges = state.shell_edges_m
+        widths = np.diff(edges)
+        centers = (edges[1:] + edges[:-1]) / 2
+        density = state.atmospheric_density_kg_m3
+        if (not np.isfinite(dt) or dt < 0 or not np.all(np.isfinite(widths))
+                or np.any(widths <= 0) or not np.all(np.isfinite(density))
+                or np.any(density < 0)):
+            raise ValueError("Invalid timestep, shell widths or atmospheric density.")
+        rng = state.rng("atmosphere")
+        self.removed_this_step = 0
+
+        # Sample from the original populations before applying any transfers.
+        moves = []
+        for population in ("active", "derelict"):
+            props = state.satellite_properties[population]
+            ratio = props["drag_area_m2"] / props["mass_kg"]
+            p = self.transition_probability(
+                centers, density, ratio, props["drag_coefficient"], widths, dt
+            )
+            counts = state.get_satellite_age_counts(population)
+            leaving = rng.binomial(counts, p[:, None])
+            moves.append((population, leaving))
+
+        ratio = state.debris_area_m2[:, None] / state.debris_mass_kg
+        p = self.transition_probability(
+            centers[:, None, None], density[:, None, None], ratio[None, :, :],
+            self.debris_cd, widths[:, None, None], dt
+        )
+        moves.append(("debris", rng.binomial(state.get_debris_counts(), p)))
+
+        # Process low shells first: incoming objects cannot be moved a second time.
+        for population, leaving in moves:
+            for index in np.argwhere(leaving > 0):
+                shell = int(index[0])
+                number = int(leaving[tuple(index)])
+                if population == "debris":
+                    entity = (population, shell, int(index[1]), int(index[2]))
+                    if shell == 0:
+                        state.remove_entities([(entity, number)])
+                    else:
+                        state.transfer_entities_shell([(entity, number)], [shell - 1])
+                else:
+                    entity = (population, shell, 0, 0)
+                    age = int(index[1])
+                    if shell == 0:
+                        state.remove_satelites([(entity, number)], ages=[age])
+                    else:
+                        state.transfer_entities_shell(
+                            [(entity, number)], [shell - 1], ages=[age]
+                        )
+                if shell == 0:
+                    self.removed_this_step += number
