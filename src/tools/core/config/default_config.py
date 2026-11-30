@@ -26,11 +26,11 @@ area_to_mass_edges_m2_per_kg = np.array([0.001, 0.01, 0.1, 1.0, 10.0])
 default_seed = 42
 dt_min = 10.0
 dt = 1000.0
-dt_max = 1000000000.0
+dt_max = 1000000.0
 n = 1  # Collision target per shell per timestep.
 alpha = 0.5  # Probability of exceeding that limit.
 # Collision-rate history duration in simulation seconds; retain whole timesteps.
-collision_window_seconds = 30 * dt_max
+collision_window_seconds = dt_max * 10
 time_bin_count = len(age_edges) - 1
 time_bin_width = float(age_edges[1] - age_edges[0])
 
