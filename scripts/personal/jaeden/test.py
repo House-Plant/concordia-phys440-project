@@ -1,5 +1,5 @@
-import numpy as np
-import tools.sourcesink.jaetest as jaetest
+import pandas as pd
 
-yourface = jaetest.yourface(2, 1, 3, 4)
-print(yourface)
+df = pd.read_csv(
+    "scripts/personal/jaeden/satcat.csv"
+)

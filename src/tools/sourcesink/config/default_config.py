@@ -1,11 +1,13 @@
-"""Source-sink configuration template"""
+"""Source-sink default configuration."""
 
-config = {
-    "model": "template",
-    "parameters": {
-        # place to put fixed parameters, maybe even function references if you want
-    },
-    "input_paths": {
-        # place to put input paths to recall raw data
-    },
-}
+module_name = "tools.sourcesink.sourcesink"
+
+# Launch rate can be a single annual rate shared by all altitude shells, or a
+# 1-D array with one annual rate per shell. Set to zero until launch scenarios
+# are selected.
+launch_rates_per_year = 0.0
+
+# Leave these unset until the operational lifetime and PMD scenario are chosen.
+# Retirement is disabled while mean_operational_lifetime_years is None.
+mean_operational_lifetime_years = None
+pmd_compliance_fraction = None
