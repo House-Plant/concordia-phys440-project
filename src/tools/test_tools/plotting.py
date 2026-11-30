@@ -46,7 +46,7 @@ def plot_simulation_progress(recorder, *, show=True):
     axes[1, 0].plot(years, collision_rate)
     axes[1, 0].set(title="Collision activity", ylabel="Collisions per simulation year")
 
-    axes[1, 1].plot(years, history["dt_s"] / 86400)
+    axes[1, 1].plot(years[1:-1], history["dt_s"][1:-1] / 86400)
     axes[1, 1].set(title="Adaptive timestep", ylabel="Step length (days)")
     axes[1, 1].set_yscale("log")
 
