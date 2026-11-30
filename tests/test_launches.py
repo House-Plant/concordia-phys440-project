@@ -13,7 +13,6 @@ from tools.core.randomness import RandomStreams
 from tools.core.state import SimulationState
 from tools.sourcesink.sourcesink import SourceSinkModule
 
-
 SECONDS_PER_YEAR = 365.25 * 24 * 60 * 60
 
 
@@ -118,12 +117,8 @@ def test_launches_add_active_satellites_to_configured_shells():
 
 
 def test_zero_launch_rate_does_not_add_satellites():
-    initial_active = np.array(
-        [[0, 4, 2, 0, 0], [1, 3, 0, 0, 0], [2, 0, 0, 0, 0]]
-    )
-    initial_derelict = np.array(
-        [[0, 1, 0, 0, 0], [0, 0, 2, 0, 0], [0, 0, 0, 0, 1]]
-    )
+    initial_active = np.array([[0, 4, 2, 0, 0], [1, 3, 0, 0, 0], [2, 0, 0, 0, 0]])
+    initial_derelict = np.array([[0, 1, 0, 0, 0], [0, 0, 2, 0, 0], [0, 0, 0, 0, 1]])
     state = make_state(
         active=initial_active,
         derelict=initial_derelict,
