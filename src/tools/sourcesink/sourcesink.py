@@ -4,21 +4,18 @@ import numpy as np
 
 from tools.core.state import SimulationState
 
-
 _SECONDS_PER_YEAR = 365.25 * 24 * 60 * 60
 
 
 class SourceSinkModule:
-    """Apply launch, retirement, and PMD processes to a SimulationState.
+    """Apply launch, retirement, and PMD processes to a SimulationState via the following:
 
-    The model follows the original Kessler implementation:
     1. Sample and add launches in each altitude shell.
     2. Retire active satellites using an exponential lifetime model.
     3. Remove satellites that successfully complete PMD; transfer failures
        from the active to the derelict population.
 
-    Launches occur before retirement within a timestep, matching the original
-    launches_and_pmd() function.
+    Launches occur before retirement within a timestep.
     """
 
     def __init__(self, module_config):
@@ -48,9 +45,7 @@ class SourceSinkModule:
         if self.mean_operational_lifetime_years is not None:
             lifetime = self.mean_operational_lifetime_years
             if not np.isfinite(lifetime) or lifetime <= 0:
-                raise ValueError(
-                    "mean_operational_lifetime_years must be positive."
-                )
+                raise ValueError("mean_operational_lifetime_years must be positive.")
             compliance = self.pmd_compliance_fraction
             if (
                 compliance is None
@@ -77,9 +72,7 @@ class SourceSinkModule:
         shell_count = state.active_counts.shape[0]
 
         if self.launch_rates_per_year.ndim == 0:
-            launch_rates = np.full(
-                shell_count, float(self.launch_rates_per_year)
-            )
+            launch_rates = np.full(shell_count, float(self.launch_rates_per_year))
         else:
             if self.launch_rates_per_year.shape != (shell_count,):
                 raise ValueError(
@@ -92,9 +85,7 @@ class SourceSinkModule:
         for shell, annual_rate in enumerate(launch_rates):
             launch_count = int(rng.poisson(annual_rate * dt_years))
             if launch_count:
-                state.add_satelites_new(
-                    [(("active", shell, 0, 0), launch_count)]
-                )
+                state.add_satelites_new([(("active", shell, 0, 0), launch_count)])
 
         # SINK: retire active satellites and apply post-mission disposal.
         # None leaves retirement/PMD disabled until scenario parameters are set.
@@ -107,9 +98,7 @@ class SourceSinkModule:
             for shell in range(shell_count):
                 age_counts = state.get_satellite_age_counts("active", shell)
                 active_total = int(age_counts.sum())
-                retired_total = int(
-                    rng.binomial(active_total, retirement_probability)
-                )
+                retired_total = int(rng.binomial(active_total, retirement_probability))
                 if retired_total == 0:
                     continue
 
@@ -124,9 +113,7 @@ class SourceSinkModule:
                     if retired_count == 0:
                         continue
 
-                    successful_pmd = int(
-                        rng.binomial(retired_count, compliance)
-                    )
+                    successful_pmd = int(rng.binomial(retired_count, compliance))
                     failed_pmd = retired_count - successful_pmd
 
                     if failed_pmd:
