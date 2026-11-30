@@ -1,5 +1,9 @@
+from collections import deque
 from importlib import import_module
 from pathlib import Path
+
+import numpy as np
+from scipy.stats import gamma
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -45,13 +49,23 @@ class controller:
         self.fragmentation = state.fragmentationModule
         self.sourcesink = state.sourcesinkModule
 
+        # Initialization info for the dynamic timestep calculator
+        n = 1  # Collision limit per shell per timestep.
+        alpha = 0.01  # Probability of exceeding that limit.
+        self.mu_limit = gamma.ppf(alpha, a=n + 1)
+        self.collision_history = deque(maxlen=20)
+        self.last_recorded_time = state.time
+
     def run(self, duration_seconds):
         while self.state.time < duration_seconds:
-            self.step()
+            self.step(time_remaining=duration_seconds - self.state.time)
         return self.state
 
-    def step(self):
-        dt = self.state.dt
+    def step(self, time_remaining: float = float("inf")):
+        dt = self._dt_calculate()
+        if time_remaining < dt:
+            dt = time_remaining
+        self.state.dt = dt
         self.sourcesink.step(self.state)
         self.collision.step(self.state)
         self.fragmentation.step(self.state)
@@ -117,3 +131,20 @@ class controller:
         spec.loader.exec_module(module)
 
         return module
+
+    def _dt_calculate(self):
+        """Estimate shell rates from the last 20 timesteps using a Poisson model."""
+        if self.state.time > self.last_recorded_time:
+            counts = np.zeros(len(self.state.active_counts), dtype=int)
+            for (first, second), count in self.state.collisions_this_step.items():
+                counts[first[1]] += count
+            self.collision_history.append((self.state.dt, counts))
+            self.last_recorded_time = self.state.time
+
+        if not self.collision_history:
+            return self.config.dt
+
+        elapsed = sum(dt for dt, counts in self.collision_history)
+        counts = sum(counts for dt, counts in self.collision_history)
+        rate_upper = gamma.ppf(0.95, a=counts + 1) / elapsed
+        return min(self.config.dt, self.mu_limit / max(rate_upper))
