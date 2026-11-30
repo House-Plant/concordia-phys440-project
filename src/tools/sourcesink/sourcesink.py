@@ -1,94 +1,131 @@
+"""Source-sink module: new satellite launches and post-mission disposal."""
+
 import numpy as np
-import pandas as pd
 
-# Defining shell properties. LEO goes from ~160km to 2000 km, but we'll start at 200 km for simplicity
-shell_thickness = 50
-shell_range = np.arange(200, 2001, 50)
-shells = len(shell_range) - 1
+from tools.core.state import SimulationState
+
+_SECONDS_PER_YEAR = 365.25 * 24 * 60 * 60
 
 
-def initialize_populations(celestrak_data="satcat.csv"):
+class SourceSinkModule:
+    """Apply launch, retirement, and PMD processes to a SimulationState via the following:
+
+    1. Sample and add launches in each altitude shell.
+    2. Retire active satellites using an exponential lifetime model.
+    3. Remove satellites that successfully complete PMD; transfer failures
+       from the active to the derelict population.
+
+    Launches occur before retirement within a timestep.
     """
-    Reads Celestrak satellite catalogue data and initializes altitude shells and their populations in LEO.
 
-    Args:
-        celestrak_data (str): the raw data file path of the CelesTrak satellite catalogue data
+    def __init__(self, module_config):
+        self.config = module_config
 
-    Returns:
-        populations (array of shape 2): organized orbital populations
-    """
-    df = pd.read_csv(celestrak_data)
-
-    # Creating a zero-filled array to organize the objects
-    populations = np.zeros((shells, 3), dtype=int)
-
-    # Looping through every object in the csv file
-    for index, object_info in df.iterrows():
-        # Filtering out objects that have already burned up in Earth's atmosphere
-        if pd.notna(object_info["DECAY_DATE"]):
-            continue
-
-        altitude = (
-            object_info["APOGEE"] + object_info["PERIGEE"]
-        ) / 2.0  # average altitude, in km
-
-        # Filtering out objects whose altitudes are either missing (empty) or outside the 200-2000-km range
-        if pd.isna(altitude) or altitude < 200 or altitude >= 2000:
-            continue
-
-        # Binning objects into shells (0 to 35) by their altitudes
-        shell_index = int((altitude - 200) / shell_thickness)
-
-        # Categorizing objects
-        object_type = object_info["OBJECT_TYPE"]
-        operational_status = object_info["OPS_STATUS_CODE"]
-
+        self.launch_rates_per_year = np.asarray(
+            getattr(module_config, "launch_rates_per_year", 0.0),
+            dtype=float,
+        )
         if (
-            object_type == "PAY" and operational_status in ["+", "P", "B", "S", "X"]
-        ):  # + - operational; P - partially operational; B - backup/standby; S - spare; X - extended mission
-            populations[shell_index, 0] += 1  # active satellites
-        elif object_type == "PAY" or object_type == "R/B":
-            populations[shell_index, 1] += (
-                1  # derelict objects (e.g. dead satellite, rocket bodies)
+            self.launch_rates_per_year.ndim > 1
+            or not np.all(np.isfinite(self.launch_rates_per_year))
+            or np.any(self.launch_rates_per_year < 0)
+        ):
+            raise ValueError(
+                "launch_rates_per_year must be a nonnegative finite scalar "
+                "or 1-D array."
             )
+
+        self.mean_operational_lifetime_years = getattr(
+            module_config, "mean_operational_lifetime_years", None
+        )
+        self.pmd_compliance_fraction = getattr(
+            module_config, "pmd_compliance_fraction", None
+        )
+
+        if self.mean_operational_lifetime_years is not None:
+            lifetime = self.mean_operational_lifetime_years
+            if not np.isfinite(lifetime) or lifetime <= 0:
+                raise ValueError("mean_operational_lifetime_years must be positive.")
+            compliance = self.pmd_compliance_fraction
+            if (
+                compliance is None
+                or not np.isfinite(compliance)
+                or not 0 <= compliance <= 1
+            ):
+                raise ValueError(
+                    "pmd_compliance_fraction must be supplied between 0 and 1 "
+                    "when an operational lifetime is configured."
+                )
+        elif self.pmd_compliance_fraction is not None:
+            raise ValueError(
+                "Configure mean_operational_lifetime_years before setting "
+                "PMD compliance."
+            )
+
+    def step(self, state: SimulationState) -> None:
+        """Apply source-sink events for the current simulation timestep."""
+        dt_years = state.dt / _SECONDS_PER_YEAR
+        if not np.isfinite(dt_years) or dt_years < 0:
+            raise ValueError("Simulation timestep must be nonnegative and finite.")
+
+        rng = state.rng("source_sink")
+        shell_count = state.active_counts.shape[0]
+
+        if self.launch_rates_per_year.ndim == 0:
+            launch_rates = np.full(shell_count, float(self.launch_rates_per_year))
         else:
-            populations[shell_index, 2] += 1  # large debris
+            if self.launch_rates_per_year.shape != (shell_count,):
+                raise ValueError(
+                    "launch_rates_per_year must be a scalar or have one entry "
+                    f"for each of the {shell_count} altitude shells."
+                )
+            launch_rates = self.launch_rates_per_year
 
-    return populations
+        # SOURCE: add new active satellites, sampled independently per shell.
+        for shell, annual_rate in enumerate(launch_rates):
+            launch_count = int(rng.poisson(annual_rate * dt_years))
+            if launch_count:
+                state.add_satelites_new([(("active", shell, 0, 0), launch_count)])
 
+        # SINK: retire active satellites and apply post-mission disposal.
+        # None leaves retirement/PMD disabled until scenario parameters are set.
+        if self.mean_operational_lifetime_years is not None:
+            retirement_probability = -np.expm1(
+                -dt_years / self.mean_operational_lifetime_years
+            )
+            compliance = self.pmd_compliance_fraction
 
-def launches_and_pmd(
-    populations, years_dt, launch_rates, mean_op_lifetime, pmd_compliance_f, rng
-):
-    """
-    Updates orbital populations after new satellite launches and post-mission disposal (PMD).
+            for shell in range(shell_count):
+                age_counts = state.get_satellite_age_counts("active", shell)
+                active_total = int(age_counts.sum())
+                retired_total = int(rng.binomial(active_total, retirement_probability))
+                if retired_total == 0:
+                    continue
 
-    Args:
-        populations (array of shape 2): initial orbital populations
-        years_dt (float): length of time step in years
-        launch_rates (array of shape 1): annual satellite launch rate in satellites per year (for each shell)
-        mean_op_lifetime (float): mean operational lifetime of a satellite in years
-        pmd_compliance_f (float): fraction of retiring satellites that successfully deorbit
-        rng: random number generator (numpy) used to sample launches, retiring of satellites and disposal outcomes
+                # Choose the age bins of the retirees without replacement.
+                retired_by_age = rng.multivariate_hypergeometric(
+                    age_counts, retired_total
+                )
+                entity = ("active", shell, 0, 0)
 
-    Returns:
-        populations (array of shape 2): updated orbital populations
-    """
-    # Looping through each altitude shell (36 total) for change in orbital populations
-    for i in range(shells):
-        # New satellite launches
-        expected_launches = launch_rates[i] * years_dt
-        new_launches = rng.poisson(expected_launches)
-        populations[i, 0] += new_launches
+                for age_bin, retired_count in enumerate(retired_by_age):
+                    retired_count = int(retired_count)
+                    if retired_count == 0:
+                        continue
 
-        # Retiring satellites (i.e., reaching the end of its operational Lifetime)
-        ret_probability = 1.0 - np.exp(-years_dt / mean_op_lifetime)
-        ret_satellites = rng.binomial(n=populations[i, 0], p=ret_probability)
-        populations[i, 0] -= ret_satellites
+                    successful_pmd = int(rng.binomial(retired_count, compliance))
+                    failed_pmd = retired_count - successful_pmd
 
-        # Successfulness of PMD
-        PMD_success = rng.binomial(n=ret_satellites, p=pmd_compliance_f)
-        PMD_failure = ret_satellites - PMD_success
-        populations[i, 1] += PMD_failure
+                    if failed_pmd:
+                        state.derelict_satelites_active(
+                            [(entity, failed_pmd)],
+                            ages=[age_bin],
+                        )
+                    if successful_pmd:
+                        state.remove_satelites(
+                            [(entity, successful_pmd)],
+                            ages=[age_bin],
+                        )
 
-    return populations
+        # Keep age-bin progression in the shared state implementation.
+        state.advance_ages_satelites()
