@@ -1,6 +1,7 @@
 from collections import deque
 from importlib import import_module
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 from scipy.stats import gamma
@@ -50,10 +51,10 @@ class controller:
         self.sourcesink = state.sourcesinkModule
 
         # Initialization info for the dynamic timestep calculator
-        n = 1  # Collision limit per shell per timestep.
-        alpha = 0.01  # Probability of exceeding that limit.
-        self.mu_limit = gamma.ppf(alpha, a=n + 1)
-        self.collision_history = deque(maxlen=20)
+        self.mu_limit = gamma.ppf(self.config.alpha, a=self.config.n + 1)
+        self.collision_window_seconds = self.config.collision_window_seconds
+        self.collision_history = deque()
+        self.collision_counts_in_window = np.zeros(len(state.active_counts), dtype=int)
         self.last_recorded_time = state.time
 
     def run(self, duration_seconds):
@@ -72,6 +73,88 @@ class controller:
         self.atmosphere.step(self.state)
         self.state.time += dt
         self.recorder.step(self.state)
+
+        return self.state
+
+    def step_debug(self, time_remaining: float = float("inf")):
+        """Run one step and return each module's elapsed runtime in seconds."""
+        dt = self._dt_calculate()
+        if time_remaining < dt:
+            dt = time_remaining
+        self.state.dt = dt
+        runtimes = {}
+        for name in (
+            "sourcesink",
+            "collision",
+            "fragmentation",
+            "atmosphere",
+            "recorder",
+        ):
+            if name == "recorder":
+                self.state.time += dt
+            module = getattr(self, name)
+            start = perf_counter()
+            module.step(self.state)
+            runtimes[name] = perf_counter() - start
+        return runtimes
+
+    def run_debug(self, duration_seconds, report_time: float = 5.0):
+        """Run to the target simulation time, reporting averages since each report.
+
+        Check real-time report boundaries after every step, measured from run start.
+        """
+        if not np.isfinite(report_time) or report_time <= 0:
+            raise ValueError("report_time must be a finite positive number of seconds")
+
+        run_start = perf_counter()
+        simulation_start = self.state.time
+        last_report_period = 0
+        module_totals = {}
+        steps = 0
+        real_time_total = simulation_time_total = collision_total = 0.0
+
+        while self.state.time < duration_seconds:
+            step_start = perf_counter()
+            runtimes = self.step_debug(
+                time_remaining=duration_seconds - self.state.time
+            )
+            step_end = perf_counter()
+            steps += 1
+            real_time_total += step_end - step_start
+            simulation_time_total += self.state.dt
+            collision_total += sum(self.state.collisions_this_step.values())
+            for name, runtime in runtimes.items():
+                module_totals[name] = module_totals.get(name, 0.0) + runtime
+
+            report_period = int((step_end - run_start) // report_time)
+            if report_period > last_report_period:
+                elapsed = step_end - run_start
+                progress = self.state.time - simulation_start
+                percentage = 100 * self.state.time / duration_seconds
+                remaining = (
+                    elapsed * (duration_seconds - self.state.time) / progress
+                    if progress > 0
+                    else float("inf")
+                )
+                print(f"Debug report at {elapsed:.2f} s: {steps} steps")
+                print(
+                    f"  Completed simulation time: {self.state.time:.6f} / "
+                    f"{duration_seconds:.6f} s ({percentage:.2f}%)"
+                )
+                print(f"  Expected real time remaining: {remaining:.2f} s")
+                for name, total in module_totals.items():
+                    print(f"  Average {name} runtime: {total / steps:.6f} s")
+                print(
+                    f"  Average overall step runtime: {real_time_total / steps:.6f} s"
+                )
+                print(
+                    f"  Average simulation step length: {simulation_time_total / steps:.6f} s"
+                )
+                print(f"  Average collisions per step: {collision_total / steps:.6f}")
+                last_report_period = report_period
+                module_totals.clear()
+                steps = 0
+                real_time_total = simulation_time_total = collision_total = 0.0
 
         return self.state
 
@@ -133,18 +216,31 @@ class controller:
         return module
 
     def _dt_calculate(self):
-        """Estimate shell rates from the last 20 timesteps using a Poisson model."""
+        """Estimate shell rates over a rolling window of simulation seconds.
+
+        Keep the whole timestep overlapping the window's oldest boundary: exact
+        event times within each completed timestep are unavailable.
+        """
         if self.state.time > self.last_recorded_time:
             counts = np.zeros(len(self.state.active_counts), dtype=int)
             for (first, second), count in self.state.collisions_this_step.items():
                 counts[first[1]] += count
-            self.collision_history.append((self.state.dt, counts))
+            self.collision_history.append(
+                (self.last_recorded_time, self.state.time, counts)
+            )
+            self.collision_counts_in_window += counts
             self.last_recorded_time = self.state.time
+
+        cutoff = self.state.time - self.collision_window_seconds
+        while self.collision_history and self.collision_history[0][1] <= cutoff:
+            _, _, counts = self.collision_history.popleft()
+            self.collision_counts_in_window -= counts
 
         if not self.collision_history:
             return self.config.dt
 
-        elapsed = sum(dt for dt, counts in self.collision_history)
-        counts = sum(counts for dt, counts in self.collision_history)
-        rate_upper = gamma.ppf(0.95, a=counts + 1) / elapsed
-        return min(self.config.dt, self.mu_limit / max(rate_upper))
+        elapsed = self.state.time - self.collision_history[0][0]
+        rate_upper = gamma.ppf(0.95, a=self.collision_counts_in_window + 1) / elapsed
+        dt = min(self.config.dt_max, self.mu_limit / max(rate_upper))
+        dt = max(self.config.dt_min, dt)
+        return dt
