@@ -5,8 +5,8 @@ module_name = "tools.sourcesink.sourcesink"
 # Launch rate can be a single annual rate shared by all altitude shells, or a
 # 1-D array with one annual rate per shell. Set to zero until launch scenarios
 # are selected.
-launch_rates_per_year = 20
+launch_rates_per_year = 4000
 # Leave these unset until the operational lifetime and PMD scenario are chosen.
 # Retirement is disabled while mean_operational_lifetime_years is None.
-mean_operational_lifetime_years = 20
-pmd_compliance_fraction = 0.94
+mean_operational_lifetime_years = 10
+pmd_compliance_fraction = 0.98
