@@ -8,5 +8,5 @@ module_name = "tools.sourcesink.sourcesink"
 launch_rates_per_year = 4000
 # Leave these unset until the operational lifetime and PMD scenario are chosen.
 # Retirement is disabled while mean_operational_lifetime_years is None.
-mean_operational_lifetime_years = 10
-pmd_compliance_fraction = 0.98
+mean_operational_lifetime_years = 15
+pmd_compliance_fraction = 0.50
