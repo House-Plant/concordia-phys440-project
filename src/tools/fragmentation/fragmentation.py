@@ -3,8 +3,6 @@ File name: fragmentation.py
 Written by: Sabrina Buonamici #40287448
 Description:
 
-Fragmentation module following the shared simulation contract.
-
 Implements the NASA Standard Breakup Model (Johnson et al. 2001) with the mass
 conservation rules of Krisko, "Proper Implementation of the 1998 NASA Breakup
 Model", Orbital Debris Quarterly News 15-4 (2011), pages 4-5.
@@ -14,24 +12,30 @@ state.collisions_this_step every step. This module only reads that tally and
 breaks up the objects involved.
 
 For every collision pair stored in state.collisions_this_step, the following code:
+
     1. Looks up the two object's masses and the shell's relative speed.
+
     2. Decides if the collision is catastrophic using the specific energy E* = (1/2) m_p v^2 / m_t compared to 40 J/g.
+
     3. Picks the reference mass M of the breakup:
         catastrophic: M = m_t + m_p (kg), both objects are destroyed
         non-catastrophic: M = m_p * (v in km/s)^2 (kg), the projectile is destroyed and the rest of M is dug out of the target (crater)
+
     4. Samples fragments from the smallest length edge up to 1 m from
         N(>= L_c) = 0.1 * M^0.75 * L_c^(-1.71)
+
     5. Splits each length bin into area-to-mass bins using the NASA SBM area-to-mass distribution for spacecraft fragments.
+
     6. Conserves mass (Krisko 2011):
         - if the power law fragments weigh more than M, the heaviest ones are removed
         - the mass still missing is deposited as a few large fragments (the biggest pieces that fit)
         - non-catastrophic: the target keeps the rest of its mass as a cratered remnant
     7. Removes destroyed objects, turns hit active satellites into derelicts, and adds the new fragments to the debris histogram.
 
-Speed: all the events of the same collision pair are sampled together with numpy arrays,
+Speed: all the events of the same collision pair are sampled together with arrays,
 instead of one event at a time, and all fragments are added to the state in one call per step.
 
-    Fragments are placed in the shell where the collision happened. Atmospheric decay (Eshaal's module) is responsible for moving them afterwards.
+    Fragments are placed in the shell where the collision happened. Atmospheric decay is responsible for moving them afterwards.
 """
 
 import math
