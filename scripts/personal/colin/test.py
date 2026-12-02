@@ -6,7 +6,7 @@ time = simulation.step_debug()
 #state = simulation.run(100000000)
 print(time)
 
-state = simulation.run_debug(duration_seconds=6.307e8, report_time=5)
+state = simulation.run_debug(duration_seconds=6.307e9, report_time=5)
 print("complete!")
 
 plot_simulation_progress(simulation.recorder)

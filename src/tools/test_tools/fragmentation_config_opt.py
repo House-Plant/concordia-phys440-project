@@ -6,7 +6,7 @@ Default_Config in fragmentation.py.
 """
 
 # Module the initializer imports to build FragmentationModule
-module_name = "tools.test_tools.fragmentation_opt"
+module_name = "tools.test_tools.fragmentation_opt_3"
 
 # Name of this module's persistent random stream in state.rng(...)
 rng_component = "fragmentation"
