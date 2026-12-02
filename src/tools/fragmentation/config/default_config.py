@@ -43,3 +43,6 @@ area_to_mass_substeps = 5
 
 # Maximum number of events sampled together in one numpy array (limits memory use)
 event_chunk_size = 256
+
+# Print the summary table automatically when the Python program ends (after the controller's run)
+print_summary_at_exit: True
