@@ -1,4 +1,17 @@
-"""Original binomial shell transport with simultaneous array transfers."""
+"""Default binomial shell transport with simultaneous array transfers.
+
+Circular-orbit decay basis: D'Ambrosio, Lifson & Linares (2022), Eq. 14,
+https://arxiv.org/html/2206.05345v1 . The inherited probability is
+p = 1-exp(-|dh/dt|*dt/width). Both implementations permit only ONE shell crossing
+per step: the mean flux is width*p/dt, below |dh/dt| when dt is large. Vectorizing
+does not fix this time discretization, add solar variability, redistribute
+eccentric fragments, or supply active station-keeping. Density is evaluated at
+shell centres and A/M uses reference masses even after tracked crater erosion,
+matching the default; these are physical closure limitations, not speed gains.
+The configured density normalization/exponent have no provenance cited in the
+core default file; the reference above supports the decay equation, not an
+empirical validation of those density inputs or their 200--2,000 km coverage.
+"""
 
 import numpy as np
 
@@ -46,6 +59,9 @@ class AtmosphereModule(ReferenceAtmosphere):
                 leaving, counts, out=np.zeros_like(masses), where=counts > 0
             )
             moved_mass = masses * fraction
+            # Sample from pre-transfer counts: arrivals cannot move again in this
+            # step. Same draws as the default, with only summation-order roundoff
+            # in proportional mass transfers; no additional transport model.
             counts -= leaving
             masses -= moved_mass
             counts[:-1] += leaving[1:]

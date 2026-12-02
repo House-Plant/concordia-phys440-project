@@ -22,8 +22,11 @@ length_exponent = -1.71
 # "fixed": SBM total number (stochastically rounded); "poisson": Poisson per length bin
 fragment_count_sampling = "fixed"
 
-# Probability that a non-catastrophic hit turns an active satellite into a derelict
+# Maximum non-catastrophic disabling probability. Size dependence uses NASA
+# OTPS (2024), Appendix A, Fig. A-1: https://ntrs.nasa.gov/citations/20240003484.
+# Anchors: 0.01% at 1 mm, 10% at 1 cm, 100% at 10 cm (model assumptions).
 disable_probability_active = 1.0
+size_dependent_disabling = True
 
 # Physical limits on the fragment cloud
 cap_length_at_parent_size = True

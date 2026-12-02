@@ -1,16 +1,32 @@
-"""Save population counts and collisions to CSV after each timestep."""
+"""Save bounded-frequency population snapshots and accumulated collisions to CSV."""
 
 import csv
+from math import isfinite
 from pathlib import Path
 
+import numpy as np
+
 from tools.core.state import SimulationState
+from tools.recorder.config.default_config import record_interval_seconds
 
 
 class RecorderModule:
-    """Append one row per altitude shell for each completed timestep."""
+    """Record completed states at least one configured simulated interval apart.
+
+    Populations are endpoint snapshots; collision counts cover the entire recorded
+    interval. ``finish`` also saves a shorter final interval without duplicating
+    the last snapshot. Recording never changes the physics timestep.
+    """
 
     def __init__(self, module_config):
         self.config = module_config
+        self.interval = float(
+            getattr(module_config, "record_interval_seconds", record_interval_seconds)
+        )
+        if not isfinite(self.interval) or self.interval < 0:
+            raise ValueError("record_interval_seconds must be finite and nonnegative")
+        self.last_time = None
+        self.pending = None
         self.output_path = Path(module_config.output_path)
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -19,6 +35,22 @@ class RecorderModule:
         self.header_written = False
 
     def step(self, state: SimulationState) -> None:
+        if self.last_time is None:
+            self.last_time = state.time - state.dt
+            self.pending = np.zeros(len(state.active_counts), dtype=np.int64)
+        for (first, second), count in state.get_collisions_this_step().items():
+            self.pending[first[1]] += count
+        if state.time - self.last_time >= self.interval:
+            self.finish(state)
+
+    def finish(self, state: SimulationState) -> None:
+        """Flush already-observed steps at run end; safe to call repeatedly."""
+        if self.last_time is not None and state.time > self.last_time:
+            self._write_snapshot(state, state.time - self.last_time, self.pending)
+            self.last_time = state.time
+            self.pending.fill(0)
+
+    def _write_snapshot(self, state, dt, collisions) -> None:
         active_ages = state.get_satellite_age_counts("active")
         derelict_ages = state.get_satellite_age_counts("derelict")
         active = active_ages.sum(axis=1)
@@ -26,12 +58,7 @@ class RecorderModule:
         debris_by_length = state.get_debris_counts().sum(axis=2)
         debris = debris_by_length.sum(axis=1)
         debris_under = debris_by_length.cumsum(axis=1)
-        dt = state.dt
         time = state.time
-
-        collisions = [0] * len(active)
-        for (first, second), count in state.get_collisions_this_step().items():
-            collisions[first[1]] += count
 
         with self.output_path.open("a", newline="", encoding="utf-8") as file:
             writer = csv.writer(file)

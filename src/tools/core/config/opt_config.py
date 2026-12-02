@@ -1,64 +1,36 @@
-"""Core default config"""
+"""Accelerated execution of the CURRENT default physical experiment.
 
-# you need to specify the module you want to use here in the config, this is how the algorithm knows how to use it.
-# default_module_paths = {"ccp": "src/tools/module/config/module_config.py"}
+Import the default's initialization, grid, atmospheric inputs and satellite
+properties instead of maintaining a second physical configuration. This includes
+ESA/SATCAT background assumptions and optional joint-population imports. Shared
+source/sink code retains the default's launch projection, fixed service lifetime
+and PMD assumptions/citations; see reports/environment_inputs.md.
 
-import numpy as np
+In particular, 15 years is a planned-lifetime scenario, and 90% PMD is the
+benchmark cited in the shared source config (ESA 2026, Sec. 7.2), not a fleet fit:
+https://www.sdo.esoc.esa.int/publications/Space_Environment_Report_I10R1_20260908.pdf .
+Retirement precision is limited by age cells (currently one year), and successful
+PMD is immediate removal. Launches occur before age progression within a step.
+"""
 
-default_module_paths = {
-    "rcp": "src/tools/recorder/config/default_config.py",
-    "ccp": "src/tools/test_tools/collision_config_opt.py",  # Replaced with performance optimized version
-    "acp": "src/tools/atmosphere/config/default_config.py",
-    "fgp": "src/tools/test_tools/fragmentation_config_opt.py",
-    "scp": "src/tools/sourcesink/config/default_config.py",
-}
+from tools.core.config.default_config import *  # noqa: F403
 
-initial_state_path = "data/raw/satcat.csv"
-initial_state_interpreter_module = "tools.data_import.satcat_interpreter"
-initializer_module = "tools.core.initializer"
-reference_date = "2026-11-24"
+# Copy before overriding: importing this experiment must not mutate the default.
+default_module_paths = dict(default_module_paths)  # noqa: F405
+default_module_paths.update(
+    rcp="src/tools/acceleration/recorder_config.py",
+    ccp="src/tools/acceleration/collision_config.py",
+    acp="src/tools/acceleration/atmosphere_config.py",
+    fgp="src/tools/acceleration/fragmentation_config.py",
+)
 
-shell_edges_m = np.arange(200e3, 2000e3 + 50e3, 50e3)
-age_edges = np.arange(101) * 365.25 * 86400
-length_edges_m = np.array([0.001, 0.01, 0.1, 1.0, 10.0, 100.0])
-area_to_mass_edges_m2_per_kg = np.array([0.001, 0.01, 0.1, 1.0, 10.0])
-
-default_seed = 42
-dt_min = 10.0
-dt = 1000.0
-dt_max = 1000000.0
-n = 10  # Collision target per shell per timestep.
-alpha = 0.5  # Probability of exceeding that limit.
-# Collision-rate history duration in simulation seconds; retain whole timesteps.
+# Numerical choices, not physical parameters or literature-prescribed tolerances.
+# 62,500 s caps source/collision/fragmentation/drag operator splitting. Earlier
+# timestep comparisons used the PREVIOUS physical scenario; repeat convergence
+# checks for current inputs. One-shell atmospheric transport still loses flux
+# when |dh/dt|*dt/shell_width is large, especially in the lowest shells.
+dt_max = 62500.0
+# Keep the legacy absolute event-count cap inactive; hybrid eligibility instead
+# checks expected per-pool depletion/crater-mass exposure (not total error).
+n = 10**12
 collision_window_seconds = dt_max * 10
-time_bin_count = len(age_edges) - 1
-time_bin_width = float(age_edges[1] - age_edges[0])
-
-earth_radius_m = 6371000.0
-shell_midpoints_m = (shell_edges_m[:-1] + shell_edges_m[1:]) / 2
-shell_volumes_m3 = 4 * np.pi / 3 * np.diff((earth_radius_m + shell_edges_m) ** 3)
-relative_speed_m_s = np.full(len(shell_edges_m) - 1, 10000.0)
-atmospheric_reference_altitude_m = 200e3
-atmospheric_reference_density_kg_m3 = 2.789e-10
-atmospheric_density_power = 7.235
-atmospheric_density_kg_m3 = (
-    atmospheric_reference_density_kg_m3
-    * (atmospheric_reference_altitude_m / shell_midpoints_m)
-    ** atmospheric_density_power
-)
-
-satellite_properties = {}
-satellite_properties["active"] = {
-    "mass_kg": 500.0,
-    "collision_radius_m": 1.0,
-    "drag_area_m2": 4.0,
-    "drag_coefficient": 2.2,
-}
-satellite_properties["derelict"] = satellite_properties["active"].copy()
-
-debris_lengths_m = np.sqrt(length_edges_m[:-1] * length_edges_m[1:])
-debris_area_to_mass_m2_per_kg = np.sqrt(
-    area_to_mass_edges_m2_per_kg[:-1] * area_to_mass_edges_m2_per_kg[1:]
-)
-debris_area_m2 = np.pi * debris_lengths_m**2 / 4
-debris_mass_kg = debris_area_m2[:, None] / debris_area_to_mass_m2_per_kg[None, :]

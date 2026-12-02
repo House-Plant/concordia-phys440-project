@@ -24,6 +24,19 @@ def build_state(config, seed, module_configs):
         area_to_mass_edges_m2_per_kg=area_to_mass_edges_m2_per_kg,
         reference_date=reference_date,
     )
+    # A prepared joint population export replaces all catalogue debris; it is
+    # never added on top of another debris population.
+    if hasattr(config, "initial_debris_population_path"):
+        from tools.data_import.population_interpreter import read_debris
+
+        initial_state["debris_counts"], initial_state["debris_total_mass_kg"] = (
+            read_debris(
+                PROJECT_ROOT / config.initial_debris_population_path,
+                shell_edges_m,
+                length_edges_m,
+                area_to_mass_edges_m2_per_kg,
+            )
+        )
     collision_module = import_module(module_configs["ccp"].module_name)
     fragmentation_module = import_module(module_configs["fgp"].module_name)
     sourcesink_module = import_module(module_configs["scp"].module_name)
@@ -34,6 +47,8 @@ def build_state(config, seed, module_configs):
     attributes["active_counts"] = initial_state["active_counts"]
     attributes["derelict_counts"] = initial_state["derelict_counts"]
     attributes["debris_counts"] = initial_state["debris_counts"]
+    if "debris_total_mass_kg" in initial_state:
+        attributes["debris_total_mass_kg"] = initial_state["debris_total_mass_kg"]
     attributes["time"] = 0.0
     attributes["dt"] = config.dt
     attributes["time_bin_count"] = config.time_bin_count

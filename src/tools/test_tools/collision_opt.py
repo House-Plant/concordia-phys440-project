@@ -154,6 +154,17 @@ class CollisionModule:
 
     # 8. CONSTRUCT POSSIBLE COLLISION CHANNELS
 
+    def avoidance_probability(self, type_A, type_B, r_A, r_B):
+        """MOCAT size law: Jang & Linares (2024), Eq. 2, radii in metres."""
+        if "active" not in (type_A, type_B):
+            return 0.0
+        if type_A == type_B:
+            return self.config.active_active_avoidance
+        radius = r_B if type_A == "active" else r_A
+        return self.config.active_inactive_avoidance / (
+            1 + np.exp(-25 * (radius - 0.3))
+        )
+
     def get_collision_channels(self, state, entities, shell):
         """Construct unique collision pairs and their rate coefficients."""
 
@@ -181,6 +192,9 @@ class CollisionModule:
 
                 # Collision rate per possible object pair.
                 coefficient = self.collision_rate(1, sigma_AB, v_rel, V_shell)
+                coefficient *= 1 - self.avoidance_probability(
+                    entities[i][0], entities[j][0], radii[i], radii[j]
+                )
 
                 channels.append((i, j))
                 coefficients.append(coefficient)

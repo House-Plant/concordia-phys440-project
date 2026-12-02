@@ -1,7 +1,12 @@
 """Exact binomial CDF tables for the frequently repeated small fragment draws.
 
-Inverse CDF sampling preserves the binomial law. Larger n use NumPy's regular
-binomial sampler. Tables depend on grid probabilities, never evolving masses.
+Inverse CDF sampling preserves the binomial law up to float64 CDF/tail rounding.
+Larger n use NumPy's regular binomial sampler. Tables depend on grid probabilities,
+never evolving masses. CDF basis/implementation:
+https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binom.html .
+Multinomial factorization uses p_i/(sum of remaining p), an exact conditional
+probability identity. The cutoff 256 is a memory/speed choice, not a physics
+approximation; probabilities below CDF/uniform floating precision can disappear.
 """
 
 from functools import lru_cache

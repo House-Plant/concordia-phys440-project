@@ -148,6 +148,25 @@ interface, but treats simulation state as read-only. It owns saved snapshots,
 statistics, and output files. Any additional transient measurements it needs are
 captured where produced, without automatically becoming permanent state fields.
 
+The CSV recorder's `record_interval_seconds` setting defaults to one twelfth of a
+Julian year (2,629,800 simulated seconds), independently of the adaptive physics
+timestep. It writes the first completed state at or beyond that interval since
+the previous snapshot (or the first observed step's start), without interpolation
+or forcing smaller physics steps. Set it to zero for explicit per-step output;
+negative and nonfinite values are rejected before touching the output file.
+Both standard and accelerated recorders use this implementation. The controller's
+`run` and `run_debug` flush a shorter final interval through `finish(state)`;
+manual stepping callers should also call `finish` when stopping.
+
+Each CSV row describes one shell at `time_s`. Population and age/size histograms
+are endpoint snapshots; `collision_events` sums **all** events since the previous
+snapshot, and `dt_s` is that full recorded interval, including a shorter final
+interval. Divide events by `dt_s` for a collision rate. Debris size columns are
+cumulative counts below each upper edge, not independent bins. Shell altitudes,
+volumes and the lowest debris length edge must be recovered from the run config;
+they are not saved in this CSV. Snapshots omit area-to-mass histograms, tracked
+masses and individual orbital elements, and are not restart checkpoints.
+
 This document defines the intended contract.
 
 ## Implementation templates

@@ -1,6 +1,8 @@
 """Differential checks against the retained numerical and bookkeeping rules."""
 
 import copy
+import pickle
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -131,6 +133,29 @@ class BookkeepingOracle(OriginalFragmentation):
     sample_breakups = FastFragmentation.sample_breakups
 
 
+@pytest.mark.parametrize("speed", [1000.0, 10000.0])
+def test_derelict_projectile_is_removed_by_heavier_debris(speed):
+    first = make_state(seed=9)
+    first.active_counts[:] = first.active_total_mass_kg[:] = 0
+    first.debris_counts[:] = first.debris_total_mass_kg[:] = 0
+    first.debris_counts[1, -1, 0] = 10
+    first.debris_total_mass_kg[1, -1, 0] = 10 * first.debris_mass_kg[-1, 0]
+    first.relative_speed_m_s[:] = speed
+    assert first.debris_mass_kg[-1, 0] > 500
+    first.collisions_this_step[
+        tuple(sorted((("derelict", 1, 0, 0), ("debris", 1, 11, 0))))
+    ] = 2
+    second = copy.deepcopy(first)
+    normal, fast = BookkeepingOracle({}), FastFragmentation({})
+    normal.step(first)
+    fast.step(second)
+    assert_state_equal(first, second)
+    assert second.derelict_counts.sum() == 18
+    assert fast.last_step["destroyed_derelict"] == 2
+    assert fast.last_step["catastrophic_events"] == (2 if speed == 10000 else 0)
+    assert fast.last_step["skipped_events"] == 0
+
+
 @pytest.mark.parametrize("conserve", [True, False])
 def test_fragmentation_bookkeeping_matches_reference(conserve):
     first = make_state(seed=51)
@@ -196,14 +221,18 @@ def test_parallel_shells_are_reproducible_across_worker_counts():
         state.collisions_this_step[
             (("debris", shell, 0, 1), ("debris", shell, 0, 1))
         ] = 1000
+        state.collisions_this_step[
+            (("active", shell, 0, 0), ("debris", shell, 0, 1))
+        ] = 3
     first, second = copy.deepcopy(state), copy.deepcopy(state)
-    a = FastFragmentation(SimpleNamespace(parallel_shells=1))
-    b = FastFragmentation(SimpleNamespace(parallel_shells=4))
+    a = FastFragmentation(SimpleNamespace(parallel_shells=1, batch_shells=False))
+    b = FastFragmentation(SimpleNamespace(parallel_shells=4, batch_shells=True))
     a.step(first)
     b.step(second)
     assert_state_equal(first, second)
     for model in (a, b):
-        model._executor.shutdown()
+        if hasattr(model, "_executor"):
+            model._executor.shutdown()
 
 
 def test_surviving_targets_can_receive_repeated_noncatastrophic_hits():
@@ -216,7 +245,7 @@ def test_surviving_targets_can_receive_repeated_noncatastrophic_hits():
     state.debris_counts[1, 0, -1] = 10000
     state.debris_total_mass_kg[:] = state.debris_counts * state.debris_mass_kg
     state.fragmentationModule = FastFragmentation({})
-    state.dt = 1e12
+    state.dt = 1e20
     config = SimpleNamespace(
         **{k: v for k, v in vars(collision_config_opt).items() if not k.startswith("_")}
     )
@@ -250,3 +279,192 @@ def test_monthly_recorder_keeps_event_totals_and_flushes(tmp_path):
     assert len(rows) == 6
     assert sum(int(row["collision_events"]) for row in rows) == 21
     assert float(rows[-1]["time_s"]) == 210.0
+
+
+def test_validation_of_recorded_checkpoint_preserves_source_csv(tmp_path, monkeypatch):
+    from tools.acceleration.recorder import RecorderModule
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    from validate_acceleration import load_trial
+
+    state = make_state()
+    path = tmp_path / "research_output.csv"
+    recorder = RecorderModule(SimpleNamespace(output_path=path))
+    state.recorderModule = recorder
+    saved = pickle.dumps(SimpleNamespace(state=state, recorder=recorder))
+    path.write_text("existing simulation output\n")
+    trial = load_trial(saved)
+    trial.recorder.step(trial.state)
+    assert path.read_text() == "existing simulation output\n"
+    assert trial.recorder is trial.state.recorderModule
+
+
+def test_bulk_response_preserves_large_sample_moments():
+    from tools.acceleration.kernels import aggregate_response
+
+    means = np.array([[[2.0, 3.0, 0.0, 0.0], [2.0, 3.0, 0.0, 0.0]]])
+    factors = np.zeros((1, 2, 4, 4))
+    factors[0, :, 0, 0] = 0.5
+    factors[0, :, 1, 1] = 0.75
+    # Equivalent endpoint covariances with opposite eigenvector signs must not
+    # cancel when interpolating at a mass between the endpoints.
+    factors[0, 1] *= -1
+    rng = np.random.default_rng(103)
+    draws = np.array(
+        [
+            aggregate_response(10000, 1.5, 0, means, factors, np.array([0]), 0, 1, rng)
+            for _ in range(5000)
+        ]
+    )
+    np.testing.assert_allclose(draws[:, :2].mean(0), [20000.0, 30000.0], atol=4.0)
+    np.testing.assert_allclose(draws[:, :2].var(0), [2500.0, 5625.0], rtol=0.08)
+    assert np.all(draws >= 0)
+
+
+@pytest.mark.parametrize(
+    "mean,variance",
+    [(1280.0, 1267200.0), (7.68, 1536.0), (12.8, 11.52), (2.2, 0.18)],
+)
+def test_rare_count_sampler_preserves_burst_mean_and_variance(mean, variance):
+    from tools.acceleration.kernels import nonnegative_count
+
+    rng = np.random.default_rng(83)
+    draws = np.array([nonnegative_count(rng, mean, variance) for _ in range(100000)])
+    assert np.all(draws >= 0)
+    assert abs(draws.mean() - mean) < 6 * np.sqrt(variance / len(draws))
+    np.testing.assert_allclose(draws.var(), variance, rtol=0.08)
+
+
+def test_bulk_interpolation_preserves_expected_mass_between_grid_nodes():
+    from tools.acceleration.kernels import aggregate_response
+
+    means = np.array([[[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]])
+    factors = np.zeros((1, 2, 3, 3))
+    result = aggregate_response(
+        10000, 1.5, 0, means, factors, np.array([0]), 0, 1, np.random.default_rng(4)
+    )
+    assert result[0] == 15000
+
+
+def test_residual_integration_retains_rare_fragment_probability():
+    from tools.acceleration.kernels import residual_moments
+
+    masses = np.array([[0.1, 0.02, 0.005], [1.0, 0.2, 0.05]])
+    probabilities = np.array([[0.1, 0.6, 0.3], [0.6, 0.399, 0.001]])
+    mean = np.zeros(8)
+    second = np.zeros(6)
+    residual_moments(0.21, masses, probabilities, 1, mean, second)
+    np.testing.assert_allclose(mean[:6] @ masses.ravel(), 0.21, rtol=1e-14)
+    np.testing.assert_allclose(mean[5], 0.001 * 0.21 / 0.05)
+    np.testing.assert_allclose(second[5], 0.001 * (16 + 9 * 0.2))
+
+
+def test_importance_response_moments_match_original_sampler():
+    from tools.acceleration.binomial_tables import prepare
+    from tools.acceleration.kernels import response_moments, response_samples
+
+    masses = np.array([[0.1, 0.02, 0.005], [1.0, 0.2, 0.05]])
+    probabilities = np.array([[0.1, 0.6, 0.3], [0.6, 0.399, 0.001]])
+    expected = np.array([5.0, 0.5])
+    cumulative = probabilities.cumsum(1)
+    proposal = probabilities[None].copy()
+    proposal[0, 1] *= 0.5 / 0.999
+    proposal[0, 1, -1] = 0.5
+    order = np.column_stack(
+        np.unravel_index(np.argsort(masses, axis=None)[::-1], masses.shape)
+    )
+    cdf, li, ai = prepare(expected[None], probabilities)
+    mean, covariance, sem = response_moments(
+        expected,
+        probabilities,
+        proposal,
+        cumulative,
+        masses,
+        order,
+        1,
+        True,
+        np.random.default_rng(40),
+        cdf,
+        li[0],
+        ai,
+        16384,
+        0.21,
+        np.array([[1, 2]]),
+    )
+    draws = response_samples(
+        expected,
+        probabilities,
+        cumulative,
+        masses,
+        order,
+        1,
+        True,
+        np.random.default_rng(41),
+        cdf,
+        li[0],
+        ai,
+        100000,
+        0.21,
+    )
+    error = np.sqrt(draws.var(0) / len(draws) + sem**2)
+    assert np.all(np.abs(mean - draws.mean(0)) < 6 * error + 1e-5)
+    np.testing.assert_allclose(mean[:6] @ masses.ravel(), 0.21, rtol=1e-12)
+    assert np.linalg.eigvalsh(covariance).min() > -1e-8
+
+
+def test_tau_leap_keeps_critical_inventory_exact():
+    from tools.acceleration.kernels import leaped_collisions
+
+    channels = np.array([[2, 2]], dtype=np.int64)
+    consumed = np.ones((1, 3, 3), dtype=np.bool_)
+    exposure = consumed.astype(float)
+    rng = np.random.default_rng(12)
+    values = []
+    for _ in range(2000):
+        counts = np.array([[0, 0, 100000]], dtype=np.int64)
+        coefficients = np.array([[100 / (100000.0 * 99999 / 2)]])
+        tally, order, used, bulk = leaped_collisions(
+            channels, coefficients, counts, 1.0, rng, consumed, exposure, 0.005, 32
+        )
+        values.append(tally.sum())
+        assert bulk == tally.sum()
+    assert abs(np.mean(values) - 100) < 1.0
+    assert abs(np.var(values) - 100) < 10.0
+    tally, order, used, bulk = leaped_collisions(
+        channels,
+        np.array([[1.0]]),
+        np.array([[0, 0, 4]]),
+        100.0,
+        rng,
+        consumed,
+        exposure,
+        0.005,
+        32,
+    )
+    assert tally.sum() == 2 and bulk == 0
+
+
+def test_hybrid_preserves_exact_channel_first_arrival_order():
+    from tools.acceleration.kernels import collision_events, leaped_collisions
+
+    counts = np.array([[10, 15, 800, 900]])
+    channels = np.array([(i, j) for i in range(4) for j in range(i, 4)])
+    coefficients = np.full((1, len(channels)), 1e-5)
+    consumed = np.ones((1, 4, 4), dtype=np.bool_)
+    expected, sequence = collision_events(
+        channels, coefficients[0], counts[0], 1.0, np.random.default_rng(61)
+    )
+    tally, order, used, bulk = leaped_collisions(
+        channels,
+        coefficients,
+        counts,
+        1.0,
+        np.random.default_rng(61),
+        consumed,
+        consumed.astype(float),
+        0.005,
+        10**15,
+    )
+    np.testing.assert_array_equal(tally[0], expected)
+    np.testing.assert_array_equal(order[0, : used[0]], sequence)
+    assert bulk == 0

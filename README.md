@@ -79,6 +79,55 @@ run scripts from a terminal at that root. Tasks and VS Code notebook kernels
 start there too, so data/output paths are `data/raw/...` and `results/...`.
 If using another launcher or an existing terminal, check its working directory.
 
+## Simulation performance modes
+
+`src/tools/core/config/opt_config.py` selects the accelerated simulation. It keeps
+the current default's ESA initialization, avoidance, size-dependent disabling,
+NASA breakup law, mass bookkeeping, launches, retirement and atmospheric model.
+Physical inputs are inherited from the default rather than copied. Numba compiles the
+numerical loops; initial compilation and response calibration are cached locally.
+Output goes to `results/simulation_fast.csv` as monthly population snapshots with
+all collisions accumulated over each recorded interval (`dt_s`).
+
+The fast mode uses controlled numerical approximations for abundant channels:
+Poisson tau leaps with a 0.5% expected competing-inventory/crater-mass exposure guard, and
+correlated moment responses calibrated from the original mass-corrected breakup
+sampler for batches of at least 128 breakups with reference mass at most 10 kg.
+Calibration integrates residual-deposit probabilities analytically and uses
+importance sampling for rare area-to-mass outcomes; interpolation preserves
+expected mass between grid points.
+Well-populated outcomes retain their calibrated covariance; rare outcomes use
+nonnegative counts with the calibrated mean and variance, including bursty
+emissions. Cross-correlations involving these rare outcomes are approximated.
+Low-count channels and larger breakups remain individually sampled. The largest
+single-breakup diagnostic excludes bulk events. Grid resolution, calibration
+sample count, timestep and leap tolerance are explicit convergence controls in
+`src/tools/acceleration/`. A fixed seed is reproducible within a mode; random
+draw order differs between modes.
+
+For compiled individual-event sampling with the current default timestep and inventory
+policy, select `src/tools/acceleration/exact_config.py` instead. It writes
+`results/simulation_exact.csv`. The original Python implementations remain in
+`src/tools/test_tools/` for differential validation.
+
+Reproduce timing and save a complete restart checkpoint without overwriting old
+results:
+
+```sh
+uv run --locked python scripts/benchmark_simulation.py --accelerated --hybrid --reuse-survivors --collision-target 1000000000000 --dt-max 62500 --workers 4 --bulk-mass-limit 10 --years 200 --checkpoint results/benchmarks/year200.pkl --record results/benchmarks/year200.csv
+```
+
+`scripts/validate_acceleration.py CHECKPOINT` compares individual-event and bulk
+processing from the same late state across eight independent random streams.
+Checkpoints include populations, tracked masses, random streams and controller
+history; CSV snapshots alone cannot restore a simulation. Load only trusted
+pickle checkpoints.
+
+The current model alignment, citations and numerical limitations are in
+[the assumptions audit](reports/acceleration_assumptions.md). Earlier timings in
+[the historical acceleration report](reports/acceleration.md) used a different
+physical scenario and are retained with that provenance.
+
 ## Repository infrastructure
 
 All setup/check/synchronization scripts and their tests live under `maintenance/`

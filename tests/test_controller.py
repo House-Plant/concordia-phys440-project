@@ -115,3 +115,44 @@ def test_minimum_timestep_is_preserved(make_controller):
 def test_window_must_be_finite_and_positive(make_controller, window):
     with pytest.raises(ValueError, match="collision_window_seconds"):
         make_controller(collision_window_seconds=window)
+
+
+def test_module_swap_replaces_cached_launch_model_and_preserves_state(make_controller):
+    from tools.sourcesink.projections import LaunchProjection
+
+    simulation = make_controller()
+    simulation.module_swap(
+        overload_sourcesink_config_path="src/tools/sourcesink/config/linear_config.py"
+    )
+    previous = simulation.sourcesink
+    previous.launch_projection = LaunchProjection(np.array([10.0, 10.0]), 0.1, "linear")
+    state = simulation.state
+    state.time = 30.0
+    state.random_streams = object()
+    streams = state.random_streams
+    collision = simulation.collision
+    recorder = simulation.recorder
+
+    simulation.module_swap(
+        overload_launch_config_path="src/tools/sourcesink/config/none_config.py"
+    )
+
+    assert simulation.sourcesink is simulation.state.sourcesinkModule
+    assert simulation.sourcesink is not previous
+    assert simulation.sourcesink.config.launch_scenario == "none"
+    assert simulation.sourcesink.launch_projection is None
+    assert simulation.state is state
+    assert state.time == 30.0
+    assert state.random_streams is streams
+    assert simulation.collision is collision
+    assert simulation.recorder is recorder
+
+
+def test_run_continues_for_an_additional_duration_after_swap(make_controller):
+    simulation = make_controller()
+    simulation.run(30.0)
+    simulation.module_swap(
+        overload_sourcesink_config_path="src/tools/core/unit_test/sourcesink_config.py"
+    )
+    simulation.run(simulation.state.time + 100.0)
+    assert simulation.state.time == 130.0

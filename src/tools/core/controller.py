@@ -63,11 +63,64 @@ class controller:
         self.last_recorded_time = state.time
 
     def run(self, duration_seconds):
+        """Run to an absolute simulation time in seconds."""
         while self.state.time < duration_seconds:
             self.step(time_remaining=duration_seconds - self.state.time)
         if hasattr(self.recorder, "finish"):
             self.recorder.finish(self.state)
         return self.state
+
+    def module_swap(
+        self,
+        overload_recorder_config_path=None,
+        overload_collision_config_path=None,
+        overload_atmosphere_config_path=None,
+        overload_fragmentation_config_path=None,
+        overload_sourcesink_config_path=None,
+        overload_launch_config_path=None,
+    ):
+        """Replace selected modules without resetting the simulation state.
+
+        overload_launch_config_path is an alias for the source/sink config.
+        """
+        replacements = (
+            (
+                "recorder",
+                "recorderModule",
+                "RecorderModule",
+                overload_recorder_config_path,
+            ),
+            (
+                "collision",
+                "collisionModule",
+                "CollisionModule",
+                overload_collision_config_path,
+            ),
+            (
+                "atmosphere",
+                "atmospherModule",
+                "AtmosphereModule",
+                overload_atmosphere_config_path,
+            ),
+            (
+                "fragmentation",
+                "fragmentationModule",
+                "FragmentationModule",
+                overload_fragmentation_config_path,
+            ),
+            (
+                "sourcesink",
+                "sourcesinkModule",
+                "SourceSinkModule",
+                overload_sourcesink_config_path or overload_launch_config_path,
+            ),
+        )
+        for name, state_name, class_name, path in replacements:
+            if path is not None:
+                config = self._load_module(path)
+                module = getattr(import_module(config.module_name), class_name)(config)
+                setattr(self, name, module)
+                setattr(self.state, state_name, module)
 
     def step(self, time_remaining: float = float("inf")):
         dt = self._dt_calculate()

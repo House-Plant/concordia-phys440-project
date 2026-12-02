@@ -67,6 +67,7 @@ Default_Config = {
     # Probability that a non-catastrophic hit disables an active satellite
     # (turns it into a derelict). 1.0 means every lethal hit disables it.
     "disable_probability_active": 1.0,
+    "size_dependent_disabling": False,
     # Only projectiles at least this long can disable a satellite (0.0 = any size, e.g. 0.01 = 1 cm and up)
     "disable_min_projectile_length_m": 0.0,
     # If True, fragments:
@@ -108,6 +109,7 @@ class FragmentationModule:
         self.disable_probability_active = float(
             self.settings["disable_probability_active"]
         )
+        self.size_dependent_disabling = self.settings["size_dependent_disabling"]
         self.disable_min_projectile_length = float(
             self.settings["disable_min_projectile_length_m"]
         )
@@ -350,7 +352,9 @@ class FragmentationModule:
         if target[0] == "active" or target[0] == "derelict":
             # A hit active satellite may be disabled and become a derelict, if the projectile is big enough
             if target[0] == "active" and self.can_disable(state, projectile):
-                disabled = int(rng.binomial(events, self.disable_probability_active))
+                disabled = int(
+                    rng.binomial(events, self.disabling_probability(state, projectile))
+                )
                 available = int(state.get_entity_counts([target])[0])
                 disabled = min(disabled, available)
                 if disabled > 0:
@@ -854,6 +858,23 @@ class FragmentationModule:
                 possible = 0
 
         return max(0, min(number_of_events, possible))
+
+    def disabling_probability(self, state, projectile):
+        """Mission loss given impact; catastrophic destruction is handled separately."""
+        probability = self.disable_probability_active
+        if self.size_dependent_disabling:
+            length = self.entity_length(state, projectile)
+            if projectile[0] == "debris":
+                length = np.sqrt(
+                    np.prod(state.length_edges_m[projectile[2] : projectile[2] + 2])
+                )
+            # NASA OTPS (2024), Appendix A, printed pp. 63--64, Fig. A-1:
+            # https://ntrs.nasa.gov/citations/20240003484
+            # Assumed bus-impact lethality, not measured fleet probabilities.
+            # Our log-log interpolation and use for the full collision area are
+            # explicit approximations; the latter can overestimate bus exposure.
+            probability *= 10 ** np.interp(np.log10(length), [-3, -2, -1], [-4, -1, 0])
+        return probability
 
     def can_disable(self, state, projectile):
         """True if the projectile is at least disable_min_projectile_length_m long."""

@@ -1,7 +1,20 @@
-"""Exact event sampling and SBM mass correction without Python event loops.
+"""Compiled conditional event sampling, plus explicitly approximate bulk paths.
 
-No fastmath: mass accounting and probability comparisons require ordinary IEEE
-arithmetic. Generators are the state's persistent NumPy component streams.
+Numerical sources used below:
+SSA: Gillespie (1977), https://doi.org/10.1021/j100540a008 .
+TAU: Gillespie (2001), https://doi.org/10.1063/1.1378322 ;
+Cao, Gillespie & Petzold (2006), https://doi.org/10.1063/1.2159468 .
+MIS: Veach & Guibas (1995), https://doi.org/10.1145/218380.218498 .
+SBM: Johnson et al. (2001), https://doi.org/10.1016/S0273-1177(01)00423-9 ;
+Krisko (2011), https://orbitaldebris.jsc.nasa.gov/quarterly-news/pdfs/odqnv15i4.pdf .
+Our moment closure, exposure guard and cutoffs are project approximations; these
+papers supply the mathematical/physical basis, not validation of our settings.
+
+No fastmath: mass accounting and probability comparisons use float64 IEEE
+arithmetic. Integer inventories use int64 (finite range). Huge pair counts/rates
+are converted to float64 and lose integer unit precision above 2**53; cumulative
+propensities can lose extremely small channels. Conditional exactness below
+always means up to these numerical limits and the default's histogram model.
 """
 
 import math
@@ -11,21 +24,35 @@ from numba import njit
 
 
 @njit(cache=True)
-def collision_events(channels, coefficients, counts, dt, rng):
+def collision_events(
+    channels, coefficients, counts, dt, rng, consumed=None, first_times=None
+):
+    """Gillespie direct SSA for the fixed in-step inventory/reservation model.
+
+    Exponential waiting times and rate-proportional channel selection follow
+    SSA above. Source, fragments and drag are applied in separate controller
+    stages, so new fragments do not immediately join this SSA. Updating only
+    adjacent propensities is exact algebra for the pair-count rate functions.
+    """
     remaining = counts.copy()
     tally = np.zeros(len(channels), np.int64)
     order = np.empty(len(channels), np.int64)
     used = 0
     rates = np.empty(len(channels))
+    adjacent = np.empty((len(counts), len(channels)), np.int64)
+    degrees = np.zeros(len(counts), np.int64)
+    for k in range(len(channels)):
+        i, j = channels[k]
+        a, b = float(remaining[i]), float(remaining[j])
+        rates[k] = (a * (a - 1) / 2 if i == j else a * b) * coefficients[k]
+        adjacent[i, degrees[i]] = k
+        degrees[i] += 1
+        if i != j:
+            adjacent[j, degrees[j]] = k
+            degrees[j] += 1
     elapsed = 0.0
     while elapsed < dt:
-        total = 0.0
-        for k in range(len(channels)):
-            i, j = channels[k]
-            a, b = float(remaining[i]), float(remaining[j])
-            pairs = a * (a - 1) / 2 if i == j else a * b
-            rates[k] = pairs * coefficients[k]
-            total += rates[k]
+        total = rates.sum()
         if total <= 0:
             break
         elapsed += rng.exponential(1.0 / total)
@@ -42,11 +69,136 @@ def collision_events(channels, coefficients, counts, dt, rng):
         if tally[selected] == 0:
             order[used] = selected
             used += 1
+            if first_times is not None:
+                first_times[selected] = elapsed
         tally[selected] += 1
         i, j = channels[selected]
-        remaining[i] -= 1
-        remaining[j] -= 1
+        if consumed is None or consumed[i, j]:
+            remaining[i] -= 1
+        if consumed is None or consumed[j, i]:
+            remaining[j] -= 1
+        for which in range(2):
+            entity = i if which == 0 else j
+            if which == 1 and i == j:
+                continue
+            if consumed is not None and not consumed[entity, j if which == 0 else i]:
+                continue
+            for position in range(degrees[entity]):
+                k = adjacent[entity, position]
+                left, right = channels[k]
+                a, b = float(remaining[left]), float(remaining[right])
+                rates[k] = (a * (a - 1) / 2 if left == right else a * b) * coefficients[
+                    k
+                ]
     return tally, order[:used]
+
+
+@njit(cache=True)
+def leaped_collisions(
+    channels, coefficients, counts, dt, rng, consumed, exposure, epsilon, minimum
+):
+    """Poisson tau leaps for abundant channels; SSA for critical populations.
+
+    Sum expected depletion across competing channels, including cratered target
+    mass. Expected leaped exposure is bounded by epsilon of each inventory/mass
+    pool; this does not bound realized Poisson fluctuations or total model error.
+    Active satellites are always handled by SSA. Infeasible draws fall back to
+    SSA rather than clipping event counts.
+
+    Basis: TAU above, but this is NOT Cao et al.'s full adaptive drift/variance
+    algorithm. We split leaped channels from SSA over the same outer dt, losing
+    their continuous competition/feedback. Bulk first arrivals below are sampled
+    from frozen-rate Poisson channels, not from the evolving joint SSA. Minimum
+    events and epsilon are empirical controls requiring convergence checks.
+    """
+    ns, nc = coefficients.shape
+    tally = np.zeros((ns, nc), np.int64)
+    order = np.empty((ns, nc), np.int64)
+    used = np.zeros(ns, np.int64)
+    bulk_total = 0
+    for shell in range(ns):
+        means = np.zeros(nc)
+        bulk = np.zeros(nc, np.bool_)
+        usage = np.zeros(counts.shape[1])
+        for k in range(nc):
+            i, j = channels[k]
+            a, b = float(counts[shell, i]), float(counts[shell, j])
+            means[k] = (
+                (a * (a - 1) / 2 if i == j else a * b) * coefficients[shell, k] * dt
+            )
+            bulk[k] = i > 0 and j > 0 and means[k] >= minimum
+        for _ in range(2):
+            usage[:] = 0
+            for k in range(nc):
+                if bulk[k]:
+                    i, j = channels[k]
+                    usage[i] += means[k] * exposure[shell, i, j]
+                    usage[j] += means[k] * exposure[shell, j, i]
+            for k in range(nc):
+                i, j = channels[k]
+                if (
+                    usage[i] > epsilon * counts[shell, i]
+                    or usage[j] > epsilon * counts[shell, j]
+                ):
+                    bulk[k] = False
+        remaining = counts[shell].copy()
+        sparse = coefficients[shell].copy()
+        for k in range(nc):
+            if bulk[k]:
+                n = rng.poisson(means[k])
+                tally[shell, k] = n
+                i, j = channels[k]
+                if consumed[shell, i, j]:
+                    remaining[i] -= n
+                if consumed[shell, j, i]:
+                    remaining[j] -= n
+                sparse[k] = 0
+        if np.any(remaining < 0):
+            # Protect inventory feasibility. Rejecting and resampling the SSA
+            # path is not a proven unbiased post-leap bridge; it can condition
+            # the result when rejection is appreciable. Tighten dt/epsilon then.
+            tally[shell] = 0
+            remaining = counts[shell].copy()
+            sparse = coefficients[shell].copy()
+        else:
+            bulk_total += tally[shell].sum()
+        live = np.zeros(nc, np.bool_)
+        for k in range(nc):
+            i, j = channels[k]
+            live[k] = (
+                sparse[k] > 0
+                and remaining[i] > 0
+                and remaining[j] > 0
+                and (i != j or remaining[i] > 1)
+            )
+        # Inventories only decrease inside this sampler: a zero-rate channel
+        # cannot become active later. Do not scan empty bins on every SSA event.
+        nonzero = np.flatnonzero(live)
+        first_times = np.full(len(nonzero), np.inf)
+        exact, sequence = collision_events(
+            channels[nonzero],
+            sparse[nonzero],
+            remaining,
+            dt,
+            rng,
+            consumed[shell],
+            first_times,
+        )
+        times = np.full(nc, np.inf)
+        for k in range(nc):
+            if tally[shell, k]:
+                # Conditional first arrival for leaped, constant-rate channels.
+                times[k] = -dt * np.expm1(np.log(rng.random()) / tally[shell, k])
+        for position, k in enumerate(nonzero):
+            tally[shell, k] += exact[position]
+            # Preserve the actual SSA ordering for all individually sampled
+            # channels, including active hits and other critical populations.
+            times[k] = first_times[position]
+        for k in np.argsort(times):
+            if np.isfinite(times[k]):
+                order[shell, used[shell]] = k
+                used[shell] += 1
+    return tally, order, used, bulk_total
 
 
 @njit(cache=True)
@@ -68,6 +220,9 @@ def grouped_collisions(coefficients, counts, nq, dt, rng, consumed):
 
     Choose length classes first, then participants proportional to their counts,
     without replacement. This is the same channel law, with fewer propensities.
+    It relies on identical coefficients INCLUDING avoidance within a length
+    group. A future A/M-dependent radius/tracking law would invalidate lumping.
+    Algebraic basis: sum of within/between-bin unordered pairs is N*(N-1)/2.
     """
     ns, ne = counts.shape
     ng = 2 + (ne - 2) // nq
@@ -146,7 +301,11 @@ def grouped_collisions(coefficients, counts, nq, dt, rng, consumed):
 
 @njit(cache=True)
 def multinomial(rng, number, probabilities, out):
-    """Exact multinomial factorization into conditional binomial draws."""
+    """Conditional binomials with p_i/sum(remaining p): multinomial identity.
+
+    Float64 subtraction can round vanishing remaining probabilities to zero;
+    this and RNG draw order are the precision differences, not a Poisson fit.
+    """
     probability_left = probabilities.sum()
     left = number
     for k in range(len(probabilities) - 1):
@@ -193,8 +352,13 @@ def table_multinomial(rng, number, probabilities, out, cdfs, ids):
 
 
 @njit(cache=True)
-def balance_cloud(cloud, masses, mass_budget, order, cumulative, top_bin, rng):
-    """Same heaviest-first removal and stochastic residual deposition as opt_3."""
+def trim_cloud(cloud, masses, mass_budget, order):
+    """Default discrete heaviest-first correction motivated by Krisko (SBM).
+
+    Per-bin representative masses and removal of whole objects approximate the
+    continuous size/mass cloud; rounding near a mass boundary can change one
+    removed object. This reproduces the default's chosen correction rule.
+    """
     total_mass = 0.0
     for length_bin in range(cloud.shape[0]):
         for q in range(cloud.shape[1]):
@@ -219,6 +383,18 @@ def balance_cloud(cloud, masses, mass_budget, order, cumulative, top_bin, rng):
                 removed_mass += number * masses[length_bin, q]
                 break
         total_mass -= removed_mass
+    return removed, total_mass
+
+
+@njit(cache=True)
+def balance_cloud(cloud, masses, mass_budget, order, cumulative, top_bin, rng):
+    """Default Krisko-motivated removal and residual deposition (SBM above).
+
+    Stochastic rounding has the requested mass IN EXPECTATION, not per cloud.
+    Depositing into representative cells and assigning A/M tails to end cells
+    retains the default's grid approximation to large remnant properties.
+    """
+    removed, total_mass = trim_cloud(cloud, masses, mass_budget, order)
     missing = mass_budget - total_mass
     added = 0
     if missing > 0.0:
@@ -241,6 +417,163 @@ def balance_cloud(cloud, masses, mass_budget, order, cumulative, top_bin, rng):
 
 
 @njit(cache=True)
+def residual_moments(missing, masses, probabilities, top, mean, second):
+    """Integrate residual A/M selection and stochastic rounding analytically.
+
+    This retains rare large-fragment probabilities even when a finite calibration
+    sample would never draw that fragment. Only one cell receives a deposit.
+    Basis: law of total expectation/variance applied to balance_cloud's
+    categorical choice and stochastic rounding (conditional-expectation variance
+    reduction). This analytic marginalization adds no distribution fit.
+    """
+    mean[:] = 0
+    second[:] = 0
+    if missing <= 0:
+        return
+    no_higher = 1.0
+    nq = masses.shape[1]
+    for length_bin in range(top, -1, -1):
+        fit_probability = 0.0
+        normalization = probabilities[length_bin].sum()
+        for q in range(nq):
+            probability = probabilities[length_bin, q] / normalization
+            if length_bin == 0 or masses[length_bin, q] <= missing:
+                selection = no_higher * probability
+                expected = missing / masses[length_bin, q]
+                whole = math.floor(expected)
+                fraction = expected - whole
+                index = length_bin * nq + q
+                mean[index] = selection * expected
+                second[index] = selection * (whole * whole + (2 * whole + 1) * fraction)
+                fit_probability += probability
+        no_higher *= max(0.0, 1 - fit_probability)
+    mean[-1] = mean[:-2].sum()
+
+
+@njit(cache=True, nogil=True)
+def response_moments(
+    expected,
+    probabilities,
+    proposals,
+    cumulative,
+    masses,
+    order,
+    top,
+    fixed,
+    rng,
+    cdfs,
+    length_ids,
+    area_ids,
+    samples,
+    budget,
+    rare_cells,
+):
+    """Conditional moments and bounded mixture importance sampling.
+
+    Analytically integrate residual deposits, rather than losing rare fragments
+    to finite Monte Carlo sampling. Dedicated strata resolve rare pre-correction
+    A/M cells. The original physical sampler is unchanged.
+    Basis: deterministic-mixture MIS/balance weighting (MIS above), followed by
+    SELF-NORMALIZED weighted means/second moments. The normalization introduces
+    finite-sample bias; SEM estimates calibration noise, not interpolation bias
+    or global forecast error. A reused cache keeps that calibration error fixed
+    across simulation seeds. Residual choices are integrated analytically above.
+    """
+    size = masses.size + 2
+    rare_count = len(rare_cells)
+    if rare_count:
+        samples = ((samples + 2 * rare_count - 1) // (2 * rare_count)) * (
+            2 * rare_count
+        )
+    first = np.zeros(size)
+    joint = np.zeros((size, size))
+    weighted_first = np.zeros(size)
+    weighted_second = np.zeros(size)
+    delta = np.zeros(size)
+    mean = np.zeros(size)
+    second = np.zeros(masses.size)
+    empty = np.empty((0, 0, 0))
+    log_rare = np.empty(rare_count)
+    log_other = np.empty(rare_count)
+    for r in range(rare_count):
+        length_bin, q = rare_cells[r]
+        p0, p1 = probabilities[length_bin, q], proposals[r, length_bin, q]
+        log_rare[r] = math.log(p1 / p0)
+        log_other[r] = math.log((1 - p1) / (1 - p0))
+    normalizer = squared_weights = 0.0
+    for k in range(samples):
+        use_proposal = rare_count > 0 and k >= samples // 2
+        component = (k - samples // 2) % rare_count if use_proposal else 0
+        p = proposals[component] if use_proposal else probabilities
+        tables = empty if use_proposal else cdfs
+        cloud, _, _, _ = breakups(
+            expected,
+            p,
+            cumulative,
+            masses,
+            order,
+            1,
+            budget,
+            top,
+            fixed,
+            False,
+            True,
+            rng,
+            tables,
+            length_ids,
+            area_ids,
+        )
+        density = 0.0
+        overflow = False
+        for r in range(rare_count):
+            length_bin, q = rare_cells[r]
+            n = cloud[length_bin].sum()
+            rare = cloud[length_bin, q]
+            ratio = rare * log_rare[r] + (n - rare) * log_other[r]
+            if ratio > 700:
+                overflow = True
+                break
+            density += math.exp(ratio)
+        weight = (
+            0.0
+            if overflow
+            else (2.0 / (1.0 + density / rare_count) if rare_count else 1.0)
+        )
+        normalizer += weight
+        squared_weights += weight * weight
+        removed, mass = trim_cloud(cloud, masses, budget, order)
+        residual_moments(budget - mass, masses, probabilities, top, delta, second)
+        mean[:-2] = cloud.ravel() + delta[:-2]
+        mean[-2], mean[-1] = removed, delta[-1]
+        for i in range(size):
+            first[i] += weight * mean[i]
+            weighted_first[i] += weight * weight * mean[i]
+            weighted_second[i] += weight * weight * mean[i] * mean[i]
+            for j in range(size):
+                joint[i, j] += weight * (mean[i] * mean[j] - delta[i] * delta[j])
+        for cell in range(masses.size):
+            value = weight * second[cell]
+            joint[cell, cell] += value
+            joint[cell, -1] += value
+            joint[-1, cell] += value
+            joint[-1, -1] += value
+    mean = first / normalizer
+    covariance = joint / normalizer - np.outer(mean, mean)
+    sem = (
+        np.sqrt(
+            np.maximum(
+                0.0,
+                weighted_second
+                - 2 * mean * weighted_first
+                + mean * mean * squared_weights,
+            )
+        )
+        / normalizer
+    )
+    return mean, covariance, sem
+
+
+@njit(cache=True)
 def breakups(
     expected,
     probabilities,
@@ -258,6 +591,13 @@ def breakups(
     length_ids,
     area_ids,
 ):
+    """Individual-event default SBM draws and mass correction (SBM above).
+
+    Fixed total uses unbiased stochastic rounding then multinomials; Poisson
+    mode uses independent length-bin draws, exactly the configured distinction.
+    This preserves the default sampler law within floating precision, but its
+    representative cells/parent caps do not resolve a continuous fragment cloud.
+    """
     result = np.zeros(masses.shape, np.int64)
     cloud = np.empty(masses.shape, np.int64)
     per_length = np.empty(len(expected), np.int64)
@@ -306,6 +646,147 @@ def breakups(
 
 
 @njit(cache=True, nogil=True)
+def response_samples(
+    expected,
+    probabilities,
+    cumulative,
+    masses,
+    order,
+    top,
+    fixed,
+    rng,
+    cdfs,
+    length_ids,
+    area_ids,
+    samples,
+    budget,
+):
+    output = np.empty((samples, masses.size + 2))
+    for k in range(samples):
+        cloud, biggest, removed, added = breakups(
+            expected,
+            probabilities,
+            cumulative,
+            masses,
+            order,
+            1,
+            budget,
+            top,
+            fixed,
+            True,
+            True,
+            rng,
+            cdfs,
+            length_ids,
+            area_ids,
+        )
+        output[k, : masses.size] = cloud.ravel()
+        output[k, -2], output[k, -1] = removed, added
+    return output
+
+
+@njit(cache=True)
+def nonnegative_count(rng, mean, variance):
+    """Integer marginal with the calibrated mean and feasible variance.
+
+    Rare emissions may arrive in large bursts, so an ordinary Poisson draw
+    would underestimate their variance. Compound Poisson marks are adjacent
+    integers; underdispersed counts use mixtures with the same conditional mean.
+    Basis is moment algebra: for X=sum_{1..Poisson(lambda)} J,
+    E[X]=lambda*E[J], Var[X]=lambda*E[J**2]. Adjacent marks or equal-mean binomial
+    mixtures solve these two identities. This project closure does NOT retain
+    the original full law, skewness, tail probabilities or cross-cell dependence.
+    An integer mean's fractional part f imposes Var>=f*(1-f); we enforce that
+    floor, so a smaller requested variance cannot be preserved exactly.
+    """
+    if mean <= 0:
+        return 0
+    whole = math.floor(mean)
+    fraction = mean - whole
+    minimum_variance = fraction * (1 - fraction)
+    variance = max(minimum_variance, variance)
+    if abs(variance - mean) < 1e-10 * mean:
+        return rng.poisson(mean)
+    if variance > mean:
+        fano = variance / mean
+        jump = math.floor(fano)
+        probability = jump * (fano - jump) / (2 * jump + 1 - fano)
+        bursts = rng.poisson(mean / (jump + probability))
+        return jump * bursts + rng.binomial(bursts, probability)
+    if variance <= minimum_variance + 1e-12:
+        return whole + int(rng.random() < fraction)
+    size = mean * mean / (mean - variance)
+    lower = math.floor(size)
+    smallest = math.ceil(mean)
+    if lower < smallest:
+        upper_variance = mean * (1 - mean / smallest)
+        probability = (variance - minimum_variance) / (
+            upper_variance - minimum_variance
+        )
+        if rng.random() < probability:
+            return rng.binomial(smallest, mean / smallest)
+        return whole + int(rng.random() < fraction)
+    upper = lower + 1
+    lower_variance = mean * (1 - mean / lower)
+    upper_variance = mean * (1 - mean / upper)
+    probability = (variance - lower_variance) / (upper_variance - lower_variance)
+    trials = upper if rng.random() < probability else lower
+    return rng.binomial(trials, mean / trials)
+
+
+@njit(cache=True)
+def aggregate_response(
+    events, mass, parent, means, factors, cap_ids, lower, resolution, rng
+):
+    """Moment approximation to a sum of independent per-event SBM responses.
+
+    Gaussian motivation: multivariate CLT for N iid finite-variance clouds,
+    giving mean N*mu and covariance N*Sigma (also the Gaussian limit in TAU).
+    This is asymptotic, not a finite-N error bound. Event counts, budgets and bin
+    response parameters are held fixed for the pair's batch as in the default.
+    Linear interpolation of mean/covariance approximates their mass dependence;
+    only expected mass is preserved exactly between calibrated nodes.
+    """
+    position = math.log2(mass) * resolution - lower
+    node = int(math.floor(position))
+    lower_mass = 2.0 ** ((node + lower) / resolution)
+    upper_mass = 2.0 ** ((node + lower + 1) / resolution)
+    # Linear interpolation in MASS (not log mass) preserves the exact expected
+    # mass invariant of the two calibrated endpoints.
+    weight = (mass - lower_mass) / (upper_mass - lower_mass)
+    cap = cap_ids[parent]
+    mean = means[cap, node] * (1 - weight) + means[cap, node + 1] * weight
+    low_factor = factors[cap, node]
+    high_factor = factors[cap, node + 1]
+    # Interpolate covariance, not its non-unique eigenfactor: eigenvector signs
+    # and degenerate eigenspaces may differ at adjacent calibration nodes.
+    noise = math.sqrt(1 - weight) * (low_factor @ rng.standard_normal(len(mean)))
+    noise += math.sqrt(weight) * (high_factor @ rng.standard_normal(len(mean)))
+    out = events * mean + math.sqrt(events) * noise
+    result = np.empty(len(mean), np.int64)
+    for k in range(len(mean)):
+        expectation = events * mean[k]
+        variance = events * (
+            (1 - weight) * (low_factor[k] @ low_factor[k])
+            + weight * (high_factor[k] @ high_factor[k])
+        )
+        if expectation < 64 or variance < 1 or expectation < 8 * math.sqrt(variance):
+            # Project cutoffs: avoid clipping a wide Gaussian at zero (mean bias).
+            # Independent moment-matched marginal draws sacrifice correlations
+            # with other cells, even if both marginal moments are preserved.
+            result[k] = nonnegative_count(rng, expectation, variance)
+        else:
+            # At >=8 sigma from zero, negative Gaussian draws are extremely
+            # unlikely, not mathematically impossible. Stochastic rounding
+            # adds at most 1/4 count**2 marginal variance to the Gaussian law.
+            value = out[k]
+            result[k] = math.floor(value) + int(
+                rng.random() < value - math.floor(value)
+            )
+    return result
+
+
+@njit(cache=True, nogil=True)
 def common_fragmentation(
     pairs,
     numbers,
@@ -336,15 +817,28 @@ def common_fragmentation(
     cdfs,
     length_ids,
     area_ids,
+    response_means,
+    response_factors,
+    response_caps,
+    response_lower,
+    response_resolution,
+    bulk_minimum,
+    bulk_mass_limit,
+    streams=None,
 ):
     """Process common debris/cratering channels, stopping at satellite removal.
 
     The Python reference still selects satellite ages without replacement for
     active hits or catastrophic satellite breakups. Channel ordering is retained.
+    Tracked mean mass per cell/pool is a closure, not individual mass tracking.
+    Small batch moments are optional; every active hit reaches the inherited
+    default disabling law. The float64 diagnostic counters lose unit precision
+    above 2**53 even though population arrays remain int64.
     """
     nl, nq = reference_masses.shape
     for k in range(start, len(numbers)):
         shell, i, j = pairs[k]
+        event_rng = rng if streams is None else streams[shell]
         if i == 0 or j == 0 or (i == 1 and j == 1):
             return k
         a = (
@@ -374,7 +868,11 @@ def common_fragmentation(
         target, projectile = (i, j) if ma >= mb else (j, i)
         mt, mp = (ma, mb) if ma >= mb else (mb, ma)
         catastrophic = 0.5 * mp * speeds[shell] ** 2 / mt >= threshold
-        if target == 1 and catastrophic:
+        # SBM/Krisko: catastrophic reference mt+mp; cratering mp*v[km/s]**2.
+        # These are physical laws inherited from the default, not speed tuning.
+        # Removing a derelict needs the default's age-aware satellite handler,
+        # including when a heavier debris object makes it the projectile.
+        if projectile == 1 or (target == 1 and catastrophic):
             return k
         possible = (
             (a // 2 if catastrophic else a - 1)
@@ -411,23 +909,45 @@ def common_fragmentation(
             counters[9] += events * mp
         parent = i if lengths[i] >= lengths[j] else j
         expected = weights[parent] * ref**exponent
-        fragments, biggest, removed, added = breakups(
-            expected,
-            probabilities,
-            cumulative,
-            reference_masses,
-            order,
-            events,
-            budget,
-            tops[parent],
-            fixed,
-            conserve,
-            clip,
-            rng,
-            cdfs,
-            length_ids[parent],
-            area_ids,
-        )
+        if (
+            response_means.size
+            and events >= bulk_minimum
+            and ref <= bulk_mass_limit
+            and ref > 2.0 ** (response_lower / response_resolution)
+            and abs(budget - ref) < 1e-12 * ref
+        ):
+            aggregate = aggregate_response(
+                events,
+                ref,
+                parent,
+                response_means,
+                response_factors,
+                response_caps,
+                response_lower,
+                response_resolution,
+                event_rng,
+            )
+            fragments = aggregate[:-2].reshape(reference_masses.shape)
+            biggest, removed, added = 0, aggregate[-2], aggregate[-1]
+            counters[12] += events
+        else:
+            fragments, biggest, removed, added = breakups(
+                expected,
+                probabilities,
+                cumulative,
+                reference_masses,
+                order,
+                events,
+                budget,
+                tops[parent],
+                fixed,
+                conserve,
+                clip,
+                event_rng,
+                cdfs,
+                length_ids[parent],
+                area_ids,
+            )
         fragment_mass = 0.0
         count = 0
         for length_bin in range(nl):

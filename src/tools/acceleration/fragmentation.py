@@ -1,9 +1,29 @@
-"""NASA SBM and opt_3's mass rules with compiled breakup generation."""
+"""Current default NASA SBM/disabling rules with compiled breakup generation.
+
+Physical basis: Johnson et al. (2001), doi:10.1016/S0273-1177(01)00423-9;
+Krisko (2011), printed pp. 4--5:
+https://orbitaldebris.jsc.nasa.gov/quarterly-news/pdfs/odqnv15i4.pdf .
+These support the size/A-M laws, impact classification and reference mass, not
+our bulk Gaussian/count closure or its numerical thresholds.
+
+Active hits deliberately use inherited process_collision_pair/crater_target and
+disabling_probability. This carries the default's NASA OTPS (2024), Appendix A,
+Fig. A-1 assumption (1 mm: 0.01%, 1 cm: 10%, 10 cm: 100% mission loss):
+https://ntrs.nasa.gov/citations/20240003484 . The default's log-log interpolation,
+geometric bin-centre projectile length and application to the whole collision
+area approximate bus-impact exposure; these are not measured fleet probabilities.
+
+Shared grid closure: representative size/mass/A-M cells, parent-size caps, end-bin
+assignment of A-M tails and same-shell fragment deposition without delta-v.
+Thus even individual-event mode is exact only relative to this discretized
+model. See reports/acceleration_assumptions.md for the remaining limitations.
+"""
 
 from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter
 
 import numpy as np
+from numba.typed import List
 
 from tools.test_tools.fragmentation_opt_3 import (
     FragmentationModule as ReferenceFragmentation,
@@ -14,6 +34,76 @@ from .kernels import breakups, common_fragmentation
 
 
 class FragmentationModule(ReferenceFragmentation):
+    def _prefer_batch(self, state, collisions):
+        # Scheduling thresholds are performance heuristics only. Both strategies
+        # use the SAME shell streams/order; no events are discarded here.
+        explicit = getattr(self.config, "batch_shells", None)
+        if explicit is not None:
+            return explicit
+        numbers = np.array([n for pair, n in collisions])
+        if numbers.sum() < 10000:
+            return True
+        if not getattr(self.config, "hybrid", False):
+            return False
+        counts = np.column_stack(
+            (
+                state.active_counts.sum(1),
+                state.derelict_counts.sum(1),
+                state.debris_counts.reshape(len(state.active_counts), -1),
+            )
+        )
+        masses = np.column_stack(
+            (
+                state.active_total_mass_kg.sum(1),
+                state.derelict_total_mass_kg.sum(1),
+                state.debris_total_mass_kg.reshape(len(state.active_counts), -1),
+            )
+        )
+        means = np.divide(masses, counts, out=np.zeros_like(masses), where=counts > 0)
+        nq = state.debris_counts.shape[2]
+
+        def index(e):
+            return (
+                0
+                if e[0] == "active"
+                else (1 if e[0] == "derelict" else 2 + e[2] * nq + e[3])
+            )
+
+        work = 0
+        for (a, b), n in collisions:
+            ma, mb = means[a[1], index(a)], means[b[1], index(b)]
+            target, projectile = max(ma, mb), min(ma, mb)
+            if target <= 0:
+                continue
+            speed = state.relative_speed_m_s[a[1]]
+            reference = (
+                target + projectile
+                if 0.5 * projectile * speed**2 / target >= self.catastrophic_threshold
+                else projectile * (speed / 1000.0) ** 2
+            )
+            if (
+                n < getattr(self.config, "bulk_minimum", 512)
+                or reference > getattr(self.config, "bulk_mass_limit_kg", 0.01)
+                or reference < 2**-22
+                or a[0] == "active"
+                or b[0] == "active"
+            ):
+                work += n
+        return work < 5000
+
+    def new_tally(self, state):
+        tally = super().new_tally(state)
+        tally["bulk_breakups"] = 0
+        return tally
+
+    def print_summary(self, state=None, run_time_s=None):
+        super().print_summary(state, run_time_s)
+        if self.totals and self.totals["bulk_breakups"]:
+            print(
+                f"Bulk small-impact breakups: {self.totals['bulk_breakups']:,}. "
+                "Largest-single-breakup diagnostic covers individually sampled events only."
+            )
+
     def step(self, state):
         start_time = perf_counter()
         if self.area_to_mass_probabilities is None:
@@ -55,9 +145,46 @@ class FragmentationModule(ReferenceFragmentation):
             self._cdf_tables = prepare(
                 self._pair_weights, self.area_to_mass_probabilities
             )
+        if not hasattr(self, "_responses"):
+            if (
+                getattr(self.config, "hybrid", False)
+                and self.enforce_mass_conservation
+                and self.clip_area_to_mass_to_edges
+            ):
+                from .responses import prepare_responses
+
+                self._responses = prepare_responses(
+                    self,
+                    state,
+                    int(getattr(self.config, "response_resolution", 64)),
+                    int(getattr(self.config, "response_samples", 32768)),
+                    int(getattr(self.config, "response_seed", 731)),
+                    float(getattr(self.config, "bulk_mass_limit_kg", 0.01)),
+                )
+            else:
+                self._responses = (
+                    np.empty((0, 0, 0)),
+                    np.empty((0, 0, 0, 0)),
+                    np.zeros(len(self._lengths), dtype=np.int64),
+                    -1408,
+                    64,
+                )
         collisions = list(state.collisions_this_step.items())
         workers = int(getattr(self.config, "parallel_shells", 0))
-        if workers:
+        if workers and self._prefer_batch(state, collisions):
+            if not hasattr(self, "_shell_rngs"):
+                self._shell_rngs = List(
+                    [
+                        state.random_streams.get_shell(self.rng_component, s)
+                        for s in range(ns)
+                    ]
+                )
+            results = [
+                self._process_collisions(
+                    state, collisions, state.rng(self.rng_component), self._shell_rngs
+                )
+            ]
+        elif workers:
             if not hasattr(self, "_executor"):
                 self._executor = ThreadPoolExecutor(max_workers=workers)
             groups = [[] for _ in range(ns)]
@@ -68,6 +195,14 @@ class FragmentationModule(ReferenceFragmentation):
                 for s, group in enumerate(groups)
                 if group
             ]
+
+            # Shells interact only in the later atmosphere stage. Each job owns
+            # disjoint shell cells and a distinct Generator (never a shared RNG).
+            # Basis: NumPy SeedSequence parallel streams and Numba Generator
+            # thread-safety limitations, https://numpy.org/doc/stable/reference/
+            # random/parallel.html and https://numba.readthedocs.io/en/stable/
+            # reference/numpysupported.html#generator-objects . Shell seeding
+            # preserves the law, but changes trajectories vs one global stream.
 
             def process(job):
                 return self._process_collisions(state, *job)
@@ -99,9 +234,11 @@ class FragmentationModule(ReferenceFragmentation):
         state.pop("_executor", None)
         state.pop("_cdf_tables", None)
         state.pop("_sample_tables", None)
+        state.pop("_responses", None)
+        state.pop("_shell_rngs", None)
         return state
 
-    def _process_collisions(self, state, collisions, rng):
+    def _process_collisions(self, state, collisions, rng, streams=None):
         ns, nl, nq = state.debris_counts.shape
         summary = self.new_tally(state)
 
@@ -113,7 +250,7 @@ class FragmentationModule(ReferenceFragmentation):
         ).reshape(-1, 3)
         numbers = np.array([n for pair, n in collisions], dtype=np.int64)
         new_debris = np.zeros_like(state.debris_counts)
-        counters = np.zeros(12)
+        counters = np.zeros(13)
         types = np.zeros((3, 3, 2), dtype=np.int64)
         per_shell = np.zeros(ns, dtype=np.int64)
         per_length = np.zeros(nl, dtype=np.int64)
@@ -147,10 +284,24 @@ class FragmentationModule(ReferenceFragmentation):
                 per_length,
                 rng,
                 *self._cdf_tables,
+                *self._responses,
+                int(getattr(self.config, "bulk_minimum", 512)),
+                float(getattr(self.config, "bulk_mass_limit_kg", 0.01)),
+                streams,
             )
             if cursor < len(numbers):
+                # Keep default age selection and the size-dependent disabling
+                # law together; bulk/common kernels never disable spacecraft.
                 (a, b), n = collisions[cursor]
-                self.process_collision_pair(state, a, b, n, rng, new_debris, summary)
+                self.process_collision_pair(
+                    state,
+                    a,
+                    b,
+                    n,
+                    rng if streams is None else streams[a[1]],
+                    new_debris,
+                    summary,
+                )
                 cursor += 1
         names = (
             "collisions",
@@ -165,9 +316,10 @@ class FragmentationModule(ReferenceFragmentation):
             "mass_removed_kg",
             "fragment_mass_added_kg",
             "satellite_crater_mass_kg",
+            "bulk_breakups",
         )
         for i, name in enumerate(names):
-            value = int(counters[i]) if i < 9 else float(counters[i])
+            value = float(counters[i]) if i in (9, 10, 11) else int(counters[i])
             if i == 8:
                 summary[name] = max(summary[name], value)
             else:
@@ -195,7 +347,8 @@ class FragmentationModule(ReferenceFragmentation):
         rng,
         summary,
     ):
-        # The power law factorizes exactly in mass; don't cache floating mass keys.
+        # Exact algebra for the configured SBM N = c*M**exponent*L**slope
+        # (Johnson/Krisko above), not a fitted response or rounded mass cache.
         if not hasattr(self, "_weights"):
             self._weights = {}
         if power_law_cap not in self._weights:
@@ -243,6 +396,9 @@ class FragmentationModule(ReferenceFragmentation):
 
     @staticmethod
     def entity_mass(state, entity):
+        # Same pooled tracked mean as the current default. Within-cell mass
+        # variability is unresolved; representative fragment/drag masses remain
+        # a separate shared histogram approximation.
         population, shell, length_bin, q = entity
         counts = getattr(state, population + "_counts")
         masses = getattr(state, population + "_total_mass_kg")

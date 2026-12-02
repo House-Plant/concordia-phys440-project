@@ -90,12 +90,12 @@ def plot_collision_rate(ax, history):
 
 
 def plot_timestep(ax, history):
-    """Plot timestep length on ax, excluding the initial and final steps."""
+    """Plot elapsed time between saved snapshots, including the final flush."""
     years = history.index / SECONDS_PER_YEAR
-    ax.plot(years[1:-1], history["dt_s"].iloc[1:-1] / 86400)
+    ax.plot(years, history["dt_s"] / 86400)
     ax.set(
-        title="Adaptive timestep",
-        ylabel="Step length (days)",
+        title="Recording interval",
+        ylabel="Recorded interval (days)",
         xlabel="Simulation time (years)",
     )
     ax.set_yscale("log")
