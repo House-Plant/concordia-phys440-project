@@ -19,11 +19,17 @@ fragment_coefficient = 0.1
 mass_exponent = 0.75
 length_exponent = -1.71
 
+# Power law used up to 1 m (Krisko 2011); larger fragments come from mass conservation
+power_law_max_length_m = 1.0
+
 # "fixed": SBM total number (stochastically rounded); "poisson": Poisson per length bin
 fragment_count_sampling = "fixed"
 
 # Probability that a non-catastrophic hit turns an active satellite into a derelict
 disable_probability_active = 1.0
+
+# Only projectiles at least this long can disable a satellite (0.0 = any size, 0.01 = 1 cm and up)
+disable_min_projectile_length_m = 0.0
 
 # Physical limits on the fragment cloud
 cap_length_at_parent_size = True
@@ -34,3 +40,6 @@ clip_area_to_mass_to_edges = True
 
 # Sub-intervals per length bin when averaging the area-to-mass distribution
 area_to_mass_substeps = 5
+
+# Maximum number of events sampled together in one numpy array (limits memory use)
+event_chunk_size = 256
