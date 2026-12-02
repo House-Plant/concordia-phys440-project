@@ -2,6 +2,7 @@
 
 Array dimensions: S = shells, A = satellite-age bins, L = debris-length bins,
 Q = debris area-to-mass bins. Histograms store integer object counts.
+Parallel floating-point arrays store total mass in each cell [kg].
 Initialization supplies the arrays and parameters.
 """
 
@@ -32,6 +33,10 @@ class SimulationState:
     active_counts: np.ndarray  # [S, A]
     derelict_counts: np.ndarray  # [S, A]
     debris_counts: np.ndarray  # [S, L, Q], JOINT length / area-to-mass histogram
+
+    active_total_mass_kg: np.ndarray | None = None  # [S, A]
+    derelict_total_mass_kg: np.ndarray | None = None  # [S, A]
+    debris_total_mass_kg: np.ndarray | None = None  # [S, L, Q]
 
     # Runtime clock (in seconds) and random stream persist between timesteps.
     time: float = 0.0
@@ -73,7 +78,7 @@ class SimulationState:
     # Calculated using the initializer's representative-size/shape and
     # representative area-to-mass conventions; bin edges alone are insufficient.
     debris_area_m2: np.ndarray  # [L], representative projected area
-    debris_mass_kg: np.ndarray  # [L, Q], from area / representative area-to-mass
+    debris_mass_kg: np.ndarray  # [L, Q], reference mass for initialization/additions
 
     # 4. Module instance references
     # Module instance references for the current runtime as stored here
@@ -101,6 +106,21 @@ class SimulationState:
 
     # METHODS (1): Core Utility Methods
     # Below are the instance methods indicated to core utilities within the instance.
+
+    def __post_init__(self):
+        """Initialize unspecified mass totals using the reference object masses."""
+        if self.active_total_mass_kg is None:
+            self.active_total_mass_kg = self.active_counts * float(
+                self.satellite_properties["active"]["mass_kg"]
+            )
+        if self.derelict_total_mass_kg is None:
+            self.derelict_total_mass_kg = self.derelict_counts * float(
+                self.satellite_properties["derelict"]["mass_kg"]
+            )
+        if self.debris_total_mass_kg is None:
+            self.debris_total_mass_kg = self.debris_counts * np.asarray(
+                self.debris_mass_kg, dtype=float
+            )
 
     def rng(self, component: str) -> np.random.Generator:
         """
@@ -147,6 +167,25 @@ class SimulationState:
                 raise ValueError("Unknown population type.")
 
         return counts
+
+    def get_entity_total_mass_kg(self, entities: Sequence[Entity]):
+        """Return total mass per entity, summing satellite masses over ages."""
+        masses = np.zeros(len(entities), dtype=float)
+        for index, (population, shell, length_bin, area_mass_bin) in enumerate(
+            entities
+        ):
+            totals = self._population_mass(population)
+            if population == "debris":
+                masses[index] = totals[shell, length_bin, area_mass_bin]
+            else:
+                masses[index] = totals[shell].sum()
+        return masses
+
+    def get_entity_mean_mass_kg(self, entities: Sequence[Entity]):
+        """Return mean object mass per entity, or zero for an empty entity."""
+        counts = self.get_entity_counts(entities)
+        masses = self.get_entity_total_mass_kg(entities)
+        return np.divide(masses, counts, out=np.zeros_like(masses), where=counts > 0)
 
     def get_satellite_age_counts(
         self,
@@ -211,8 +250,10 @@ class SimulationState:
         Satelites (active or derelict) are removed randomly from age distribution
         NOTE: Recommend using dedicated remove_satelites method for launches and transfer_entities_shell for transfers
         If this is used for satelites, requires passing your random_generator stream
+        Removes each cell's mean mass per object and returns removed masses [kg].
         """
-        for entry in entities:
+        removed_masses = np.zeros(len(entities), dtype=float)
+        for index, entry in enumerate(entities):
             entity = entry[0]
             number = entry[1]
             population = entity[0]
@@ -223,22 +264,38 @@ class SimulationState:
             if population == "debris":
                 available = self.debris_counts[shell, length_bin, area_to_mass_bin]
                 if self._can_change_population(number, available):
+                    mass = self._selected_mass(
+                        available,
+                        self.debris_total_mass_kg[shell, length_bin, area_to_mass_bin],
+                        number,
+                    )
                     self.debris_counts[shell, length_bin, area_to_mass_bin] -= number
+                    self.debris_total_mass_kg[shell, length_bin, area_to_mass_bin] -= (
+                        mass
+                    )
+                    removed_masses[index] = mass
             else:
-                self.remove_satelites(
+                removed_masses[index] = self.remove_satelites(
                     [(entity, number)], random_generator=random_generator
-                )
+                )[0]
+        return removed_masses
 
     def add_entities(
-        self, entities: Sequence[tuple[Entity, int]], random_generator=None
+        self,
+        entities: Sequence[tuple[Entity, int]],
+        random_generator=None,
+        *,
+        total_masses_kg: Sequence[float] | None = None,
     ):
         """
         Code to add number of entities of given types
         Satelites (active or derelict) are added to youngest age bin (as if they were launched)
         NOTE: Recommend using dedicated add_satelites_new method for launches and transfer_entities_shell for transfers
         If this is used for satelites, requires passing your random_generator stream
+        total_masses_kg supplies one batch mass per entry; omitted masses use
+        the reference object masses. A zero-count entry must have zero mass.
         """
-        for entry in entities:
+        for index, entry in enumerate(entities):
             entity = entry[0]
             number = entry[1]
             population = entity[0]
@@ -250,12 +307,24 @@ class SimulationState:
                 continue
 
             if population == "debris":
+                mass = (
+                    number * self.debris_mass_kg[length_bin, area_to_mass_bin]
+                    if total_masses_kg is None
+                    else total_masses_kg[index]
+                )
                 self.debris_counts[shell, length_bin, area_to_mass_bin] += number
+                self.debris_total_mass_kg[shell, length_bin, area_to_mass_bin] += mass
             else:
                 counts = self._satellite_population(population)
                 if random_generator is None:
                     raise ValueError("Satellite additions require a random generator.")
+                mass = (
+                    number * self.satellite_properties[population]["mass_kg"]
+                    if total_masses_kg is None
+                    else total_masses_kg[index]
+                )
                 counts[shell, 0] += number
+                self._population_mass(population)[shell, 0] += mass
 
     def transfer_entities_shell(
         self,
@@ -285,8 +354,14 @@ class SimulationState:
                 counts = self.debris_counts
                 available = counts[shell, length_bin, area_to_mass_bin]
                 if self._can_change_population(number, available):
+                    masses = self.debris_total_mass_kg
+                    mass = self._selected_mass(
+                        available, masses[shell, length_bin, area_to_mass_bin], number
+                    )
                     counts[shell, length_bin, area_to_mass_bin] -= number
                     counts[new_shell, length_bin, area_to_mass_bin] += number
+                    masses[shell, length_bin, area_to_mass_bin] -= mass
+                    masses[new_shell, length_bin, area_to_mass_bin] += mass
             else:
                 counts = self._satellite_population(population)
                 age = None
@@ -297,8 +372,12 @@ class SimulationState:
                     counts[shell], number, age, random_generator
                 )
                 if selected is not None:
+                    masses = self._population_mass(population)
+                    mass = self._selected_mass(counts[shell], masses[shell], selected)
                     counts[shell] -= selected
                     counts[new_shell] += selected
+                    masses[shell] -= mass
+                    masses[new_shell] += mass
 
     def derelict_satelites_active(
         self,
@@ -330,8 +409,15 @@ class SimulationState:
                 self.active_counts[shell], number, age, random_generator
             )
             if selected is not None:
+                mass = self._selected_mass(
+                    self.active_counts[shell],
+                    self.active_total_mass_kg[shell],
+                    selected,
+                )
                 self.active_counts[shell] -= selected
                 self.derelict_counts[shell] += selected
+                self.active_total_mass_kg[shell] -= mass
+                self.derelict_total_mass_kg[shell] += mass
 
     def remove_satelites(
         self,
@@ -344,7 +430,9 @@ class SimulationState:
         Ages is optional. In the absence, satelites will be picked from local age distribution
         NOTE: NOT FOR DEBRIS ENTITIES, WILL THROW ERROR IF USED
         If this is used without ages, requires passing your random_generator stream
+        Returns one removed mass [kg] per entry, using each selected age cell's mean.
         """
+        removed_masses = np.zeros(len(entities), dtype=float)
         for index in range(len(entities)):
             entry = entities[index]
             entity = entry[0]
@@ -361,7 +449,12 @@ class SimulationState:
                 counts[shell], number, age, random_generator
             )
             if selected is not None:
+                masses = self._population_mass(population)
+                mass = self._selected_mass(counts[shell], masses[shell], selected)
                 counts[shell] -= selected
+                masses[shell] -= mass
+                removed_masses[index] = mass.sum()
+        return removed_masses
 
     def add_satelites_new(self, satelite_nums: Sequence[tuple[Entity, int]]):
         """
@@ -378,6 +471,9 @@ class SimulationState:
 
             if self._can_change_population(number):
                 self.active_counts[shell, 0] += number
+                self.active_total_mass_kg[shell, 0] += (
+                    number * self.satellite_properties["active"]["mass_kg"]
+                )
 
     def advance_ages_satelites(self):
         """
@@ -391,7 +487,12 @@ class SimulationState:
             return
 
         # Run for every age bin in both active and derelict satelites
-        satellite_populations = [self.active_counts, self.derelict_counts]
+        satellite_populations = [
+            self.active_counts,
+            self.derelict_counts,
+            self.active_total_mass_kg,
+            self.derelict_total_mass_kg,
+        ]
         for counts in satellite_populations:
             oldest_age_bin = counts.shape[1] - 1
             age_bin = oldest_age_bin - 1
@@ -404,6 +505,17 @@ class SimulationState:
                 counts[:, new_age_bin] += counts[:, age_bin]
                 counts[:, age_bin] = 0
                 age_bin -= 1
+
+    def _population_mass(self, population):
+        return getattr(self, f"{population}_total_mass_kg")
+
+    @staticmethod
+    def _selected_mass(counts, masses, selected):
+        """Take the selected fraction of each cell's mass, including empty cells."""
+        fraction = np.divide(
+            selected, counts, out=np.zeros_like(counts, dtype=float), where=counts > 0
+        )
+        return fraction * masses
 
     def _satellite_population(self, population):
         if population == "active":

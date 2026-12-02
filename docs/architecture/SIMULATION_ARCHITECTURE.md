@@ -42,6 +42,9 @@ fields are:
 | `active_counts[S, A]` | Active-satellite counts by shell and age bin. |
 | `derelict_counts[S, A]` | Intact inactive-satellite counts by shell and age bin. |
 | `debris_counts[S, L, Q]` | Joint debris counts by shell, length, and area-to-mass bin. |
+| `active_total_mass_kg[S, A]` | Total active-satellite mass in each shell and age bin. |
+| `derelict_total_mass_kg[S, A]` | Total derelict-satellite mass in each shell and age bin. |
+| `debris_total_mass_kg[S, L, Q]` | Total debris mass in each joint histogram cell. |
 | `collisions_this_step` | Sparse collision tally mapping an unordered pair of entity references to an integer event count. |
 | `random_streams` | Run-seeded collection of persistent component streams, accessed through `state.rng(component)`. |
 
@@ -50,7 +53,8 @@ Entity references are `("active", shell, 0, 0)`, `("derelict", shell, 0, 0)`, or
 `("debris", shell, length_bin, area_to_mass_bin)`. Collision keys are
 `(first_entity, second_entity)`; both participants must occupy the same shell.
 Each unordered pair is tallied once, and absent pairs have no recorded events.
-Masses, geometry, and encounter speeds are recovered from shared definitions.
+Geometry and encounter speeds are recovered from shared definitions. State exposes
+evolving entity total and mean masses separately from the reference object masses.
 Satellite collision selection is age-independent. When applying removals or
 disabling, select ages from the remaining age histogram without replacement.
 
@@ -59,20 +63,27 @@ launch: active-to-derelict transitions and shell transfers preserve it. Age
 progression advances both histograms by the number of age-bin intervals crossed
 during the timestep. The configured shift width must match `age_edges`.
 
-Counts are nonnegative integers. Histograms are the authoritative inventories;
-totals and averages are derived. The current state also holds initialized shared
+Counts are nonnegative integers, with parallel floating-point total-mass arrays.
+If mass totals are omitted at construction, state initializes them from counts and
+reference object masses. Histograms are the authoritative inventories; totals and
+averages are derived. The current state also holds initialized shared
 grids, prescribed physical inputs, and derived lookup tables; these remain fixed
 during evolution. Model-specific configuration, recording history, and local
 working arrays remain outside state. A temporary value belongs there only when
 another module needs it, as with the collision handoff.
 
 State methods provide access to runtime resources and population edits; physics
-calculations remain in the modules. Population mutation interfaces currently exist
-as stubs in `src/tools/core/state.py`, covering additions/removals, age-preserving
+calculations remain in the modules. Population mutation methods in
+`src/tools/core/state.py` cover additions/removals, age-preserving
 shell transfers, active-to-derelict transitions, and age progression. Methods with
 an optional `ages` argument use explicit age selections when supplied; otherwise,
-satellite selection requires the calling component's random generator. Population
-getter and sampling-helper interfaces are not yet implemented.
+satellite selection requires the calling component's random generator. Counts and
+mass move together, using the same age selection. Removals use each cell's mean
+object mass and return the removed masses. `add_entities(..., total_masses_kg=...)`
+accepts one explicit batch mass per entry; omitted masses use the reference values.
+Callers must supply physically consistent counts and masses, including zero mass
+for zero-count cells. This bookkeeping does not supply breakup mass closure or
+within-bin sampling; those remain module-level physics.
 
 **4. Module instance and public interface**
 

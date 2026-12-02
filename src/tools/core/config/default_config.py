@@ -27,7 +27,7 @@ default_seed = 42
 dt_min = 10.0
 dt = 1000.0
 dt_max = 1000000.0
-n = 1  # Collision target per shell per timestep.
+n = 10  # Collision target per shell per timestep.
 alpha = 0.5  # Probability of exceeding that limit.
 # Collision-rate history duration in simulation seconds; retain whole timesteps.
 collision_window_seconds = dt_max * 10
