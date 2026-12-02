@@ -38,6 +38,7 @@ instead of one event at a time, and all fragments are added to the state in one 
     Fragments are placed in the shell where the collision happened. Atmospheric decay is responsible for moving them afterwards.
 """
 
+import atexit
 import math
 import time
 import warnings
@@ -80,6 +81,8 @@ Default_Config = {
     "area_to_mass_substeps": 5,
     # Maximum number of events sampled together in one numpy array (limits memory use)
     "event_chunk_size": 256,
+    # Print the summary table automatically when the Python program ends (after the controller's run)
+    "print_summary_at_exit": True,
 }
 
 # Order used to name collision types, e.g. "active-debris"
@@ -122,6 +125,7 @@ class FragmentationModule:
         )
         self.area_to_mass_substeps = int(self.settings["area_to_mass_substeps"])
         self.event_chunk_size = int(self.settings["event_chunk_size"])
+        self.print_summary_at_exit = bool(self.settings["print_summary_at_exit"])
 
         # Check the settings that have a limited set of valid values
         if self.fragment_count_sampling not in ("fixed", "poisson"):
@@ -151,6 +155,16 @@ class FragmentationModule:
         # Diagnostics that the recorder module can read after each step
         self.last_step = None
         self.totals = None
+
+        # A few numbers about the latest state, for the summary table at the end
+        # (only small values are kept, never the whole state, so no extra memory is used)
+        self.length_edges = None
+        self.final_populations = None
+        self.first_step_clock = None
+
+        # Print the summary table when the program ends, i.e. after the controller has run every step
+        if self.print_summary_at_exit:
+            atexit.register(self.print_summary_at_end)
 
     # ---------------------------------------------------------------------------------
     #                            Controller entry point
@@ -194,6 +208,16 @@ class FragmentationModule:
         summary["fragmentation_time_s"] = time.perf_counter() - start_time
         self.last_step = summary
         self.add_tally(self.totals, summary)
+
+        # Remember what the end-of-run table needs (small numbers only)
+        if self.first_step_clock is None:
+            self.first_step_clock = start_time
+        self.length_edges = np.array(state.length_edges_m, dtype=float)
+        self.final_populations = {
+            "active": int(state.active_counts.sum()),
+            "derelict": int(state.derelict_counts.sum()),
+            "debris": int(state.debris_counts.sum()),
+        }
 
     # ---------------------------------------------------------------------------------
     #                            One collision pair
@@ -971,6 +995,14 @@ class FragmentationModule:
             else:
                 totals[key] = totals[key] + step_tally[key]
 
+    def print_summary_at_end(self):
+        """Called automatically when the program ends (registered with atexit in __init__)."""
+        # Nothing to show if the simulation never ran a step
+        if self.totals is None:
+            return
+        run_time = time.perf_counter() - self.first_step_clock
+        self.print_summary(None, run_time)
+
     def print_summary(self, state=None, run_time_s=None):
         """Print a table of everything fragmentation did over the whole run."""
 
@@ -1016,8 +1048,12 @@ class FragmentationModule:
         print(line)
         row("Total fragments", f"{totals['fragments_added']:,}")
         if state is not None:
+            length_edges = np.array(state.length_edges_m, dtype=float)
+        else:
+            length_edges = self.length_edges
+        if length_edges is not None:
             per_bin = totals["fragments_per_length_bin"]
-            centres = np.sqrt(state.length_edges_m[:-1] * state.length_edges_m[1:])
+            centres = np.sqrt(length_edges[:-1] * length_edges[1:])
             row("  >= 10 cm", f"{int(per_bin[centres >= 0.1].sum()):,}")
             row(
                 "  1 cm - 10 cm",
@@ -1064,11 +1100,19 @@ class FragmentationModule:
 
         # Final populations
         if state is not None:
+            populations = {
+                "active": int(state.active_counts.sum()),
+                "derelict": int(state.derelict_counts.sum()),
+                "debris": int(state.debris_counts.sum()),
+            }
+        else:
+            populations = self.final_populations
+        if populations is not None:
             print("Final populations")
             print(line)
-            row("Active satellites", f"{int(state.active_counts.sum()):,}")
-            row("Derelict satellites", f"{int(state.derelict_counts.sum()):,}")
-            row("Debris objects", f"{int(state.debris_counts.sum()):,}")
+            row("Active satellites", f"{populations['active']:,}")
+            row("Derelict satellites", f"{populations['derelict']:,}")
+            row("Debris objects", f"{populations['debris']:,}")
 
         # Time
         print("Time")
