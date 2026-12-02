@@ -9,6 +9,7 @@ description = "Concordia PHYS 440 modelling project"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "matplotlib>=3.11.2",
+    "numba>=0.68.1",
     "numpy>=2.5.4",
     "pandas>=3.1.0",
     "pyssem==0.1.dev465",

@@ -1,0 +1,53 @@
+"""Original binomial shell transport with simultaneous array transfers."""
+
+import numpy as np
+
+from tools.atmosphere.atmosphere import AtmosphereModule as ReferenceAtmosphere
+
+
+class AtmosphereModule(ReferenceAtmosphere):
+    def step(self, state):
+        dt = state.dt
+        widths = np.diff(state.shell_edges_m)
+        centers = (state.shell_edges_m[1:] + state.shell_edges_m[:-1]) / 2
+        density = state.atmospheric_density_kg_m3
+        if (
+            not np.isfinite(dt)
+            or dt < 0
+            or np.any(widths <= 0)
+            or not np.all(np.isfinite(widths))
+            or np.any(density < 0)
+            or not np.all(np.isfinite(density))
+        ):
+            raise ValueError("Invalid timestep, shell widths, or atmospheric density.")
+        rng = state.rng("atmosphere")
+        self.removed_this_step = 0
+        for population in ("active", "derelict", "debris"):
+            counts = getattr(state, population + "_counts")
+            masses = getattr(state, population + "_total_mass_kg")
+            if population == "debris":
+                ratio = state.debris_area_m2[:, None] / state.debris_mass_kg
+                p = self.transition_probability(
+                    centers[:, None, None],
+                    density[:, None, None],
+                    ratio[None],
+                    self.debris_cd,
+                    widths[:, None, None],
+                    dt,
+                )
+            else:
+                props = state.satellite_properties[population]
+                ratio = props["drag_area_m2"] / props["mass_kg"]
+                p = self.transition_probability(
+                    centers, density, ratio, props["drag_coefficient"], widths, dt
+                )[:, None]
+            leaving = rng.binomial(counts, p)
+            fraction = np.divide(
+                leaving, counts, out=np.zeros_like(masses), where=counts > 0
+            )
+            moved_mass = masses * fraction
+            counts -= leaving
+            masses -= moved_mass
+            counts[:-1] += leaving[1:]
+            masses[:-1] += moved_mass[1:]
+            self.removed_this_step += int(leaving[0].sum())

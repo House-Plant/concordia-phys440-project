@@ -10,7 +10,15 @@ from tools.core.controller import controller
 @pytest.fixture
 def make_controller(monkeypatch):
     def make(**settings):
-        config = SimpleNamespace(dt=10.0, dt_min=0.0, dt_max=1000.0, **settings)
+        config = SimpleNamespace(
+            dt=10.0,
+            dt_min=0.0,
+            dt_max=1000.0,
+            n=10,
+            alpha=0.5,
+            collision_window_seconds=settings.pop("collision_window_seconds", 30000.0),
+            **settings,
+        )
         module = SimpleNamespace(step=lambda state: None)
         state = SimpleNamespace(
             time=0.0,

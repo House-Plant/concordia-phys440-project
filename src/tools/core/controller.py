@@ -53,6 +53,11 @@ class controller:
         # Initialization info for the dynamic timestep calculator
         self.mu_limit = gamma.ppf(self.config.alpha, a=self.config.n + 1)
         self.collision_window_seconds = self.config.collision_window_seconds
+        if (
+            not np.isfinite(self.collision_window_seconds)
+            or self.collision_window_seconds <= 0
+        ):
+            raise ValueError("collision_window_seconds must be finite and positive")
         self.collision_history = deque()
         self.collision_counts_in_window = np.zeros(len(state.active_counts), dtype=int)
         self.last_recorded_time = state.time
@@ -60,6 +65,8 @@ class controller:
     def run(self, duration_seconds):
         while self.state.time < duration_seconds:
             self.step(time_remaining=duration_seconds - self.state.time)
+        if hasattr(self.recorder, "finish"):
+            self.recorder.finish(self.state)
         return self.state
 
     def step(self, time_remaining: float = float("inf")):
@@ -156,6 +163,8 @@ class controller:
                 steps = 0
                 real_time_total = simulation_time_total = collision_total = 0.0
 
+        if hasattr(self.recorder, "finish"):
+            self.recorder.finish(self.state)
         return self.state
 
     def _build_state(
