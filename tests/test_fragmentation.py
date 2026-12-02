@@ -6,7 +6,6 @@ Run from the project root:  python -m pytest -q tests/test_fragmentation.py
 from pathlib import Path
 
 import numpy as np
-from scipy.optimize import curve_fit
 
 from tools.core.randomness import RandomStreams
 from tools.core.state import SimulationState
@@ -19,7 +18,7 @@ CONFIG_PATH = (
 )
 
 
-def make_state():
+def make_state(seed=1):
     # Shells: 3 shells, 50 km thick, starting at 500 km
     earth_radius = 6371e3
     shell_edges = np.array([500e3, 550e3, 600e3, 650e3])
@@ -69,12 +68,20 @@ def make_state():
         shell_volumes_m3=shell_volumes,
         debris_area_m2=debris_area,
         debris_mass_kg=debris_mass,
-        random_streams=RandomStreams(seed=1),
+        random_streams=RandomStreams(seed=seed),
         collisionModule=None,
         fragmentationModule=None,
         sourcesinkModule=None,
         atmospherModule=None,
         recorderModule=None,
+    )
+
+
+def total_mass(state):
+    satellite_mass = state.satellite_properties["active"]["mass_kg"]
+    satellites = state.active_counts.sum() + state.derelict_counts.sum()
+    return (
+        satellites * satellite_mass + (state.debris_counts * state.debris_mass_kg).sum()
     )
 
 
@@ -91,29 +98,76 @@ def test_catastrophic_satellite_collision():
     assert module.last_step["catastrophic_events"] == 1
     assert state.debris_counts[0].sum() == 0
     assert state.debris_counts[2].sum() == 0
-    assert module.last_step["fragments_added_per_shell"][1] > 1000
-
-    # Fragment mass never exceeds the 1000 kg of the two satellites
-    new = state.debris_counts[1].copy()
-    new[0, 4] -= 1000
-    assert (new * state.debris_mass_kg).sum() <= 1000.0
+    assert module.last_step["fragments_per_shell"][1] > 1000
 
 
-def test_noncatastrophic_hit_disables_active_satellite():
+def test_catastrophic_mass_is_conserved_on_average():
+    # Krisko 2011: the fragments of a catastrophic collision weigh M = m_t + m_p
+    state = make_state()
+    state.active_counts[1, 0] += 4000
+    state.derelict_counts[1, 0] += 4000
+    module = FragmentationModule(CONFIG_PATH)
+    events = 4000
+    before = total_mass(state)
+    state.collisions_this_step[(("active", 1, 0, 0), ("derelict", 1, 0, 0))] = events
+
+    module.step(state)
+
+    # Average change per event must be tiny compared with the 1000 kg involved
+    change_per_event = (total_mass(state) - before) / events
+    assert abs(change_per_event) < 5.0
+
+
+def test_noncatastrophic_hit_takes_crater_mass_from_target():
     state = make_state()
     module = FragmentationModule({})
 
     # 1 cm debris: tiny mass, E* far below 40 J/g, so non-catastrophic
-    state.collisions_this_step[(("active", 1, 0, 0), ("debris", 1, 0, 4))] = 3
+    events = 3
+    projectile_mass = state.debris_mass_kg[0, 4]
+    state.collisions_this_step[(("active", 1, 0, 0), ("debris", 1, 0, 4))] = events
     module.step(state)
 
-    assert module.last_step["noncatastrophic_events"] == 3
+    # Projectile destroyed, satellite disabled, crater mass M - m_p recorded for the fixed-mass satellite
+    assert module.last_step["noncatastrophic_events"] == events
     assert state.active_counts[1].sum() == 37
     assert state.derelict_counts[1].sum() == 23
-    assert (
-        state.debris_counts[1, 0, 4]
-        <= 1000 - 3 + module.last_step["fragments_added_per_shell"][1]
+    crater_mass = projectile_mass * 10.0**2 - projectile_mass
+    assert np.isclose(
+        module.last_step["satellite_crater_mass_kg"], events * crater_mass
     )
+
+
+def test_mass_ledger_closes():
+    # Mass removed = mass added - crater mass of fixed-mass satellites (on average)
+    state = make_state()
+    state.active_counts[1, 0] += 3000
+    state.debris_counts[1, 0, 4] += 3000
+    module = FragmentationModule({})
+    state.collisions_this_step[(("active", 1, 0, 0), ("debris", 1, 0, 4))] = 3000
+    state.collisions_this_step[(("active", 1, 0, 0), ("derelict", 1, 0, 0))] = 15
+
+    module.step(state)
+
+    tally = module.last_step
+    mass_out = (
+        tally["fragment_mass_added_kg"]
+        + tally["remnant_mass_added_kg"]
+        - tally["satellite_crater_mass_kg"]
+    )
+    assert abs(mass_out - tally["mass_removed_kg"]) < 0.02 * tally["mass_removed_kg"]
+
+
+def test_small_projectiles_can_be_made_harmless():
+    state = make_state()
+    module = FragmentationModule({"disable_min_projectile_length_m": 0.1})
+    state.collisions_this_step[(("active", 1, 0, 0), ("debris", 1, 0, 4))] = 3
+
+    module.step(state)
+
+    # 1 cm projectiles are below the 10 cm limit: no satellite disabled
+    assert module.last_step["disabled_satellites"] == 0
+    assert state.active_counts[1].sum() == 40
 
 
 def test_events_skipped_when_objects_run_out():
@@ -137,21 +191,17 @@ def test_area_to_mass_rows_are_probabilities():
 
 
 def test_power_law_exponent():
+    # Maximum likelihood estimate of b in N(>= L) ~ L^-b, with its error sigma_b = b / sqrt(n)
     module = FragmentationModule({})
     rng = np.random.default_rng(0)
-    lengths = module.generate_fragment_length(500.0, 500.0, 0.01, 1.0, rng)
+    L_min = 0.01
 
-    # Cumulative number N(>= L) on a grid of thresholds
-    thresholds = np.geomspace(0.01, 0.3, 15)
-    cumulative = np.array([np.sum(lengths >= L) for L in thresholds])
+    # Very large L_max, so the distribution is effectively not truncated
+    lengths = module.generate_fragment_length(500.0, 500.0, L_min, 1e4, rng)
+    n = len(lengths)
+    b_hat = n / np.sum(np.log(lengths / L_min))
+    sigma_b = b_hat / np.sqrt(n)
+    print("fitted exponent:", -b_hat, "+/-", sigma_b)
 
-    # Fit ln N = ln a + b ln L  (eq. 11 of the checkpoint)
-    def line(x, ln_a, b):
-        return ln_a + b * x
-
-    params, cov = curve_fit(line, np.log(thresholds), np.log(cumulative))
-    slope = params[1]
-    print("fitted exponent:", slope, "+/-", np.sqrt(cov[1, 1]))
-
-    # Truncation at 1 m bends the curve slightly near the top, so allow a small tolerance
-    assert abs(slope - (-1.71)) < 0.05
+    # Must agree with -1.71 within 3 standard errors
+    assert abs(b_hat - 1.71) < 3 * sigma_b

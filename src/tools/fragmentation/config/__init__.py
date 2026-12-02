@@ -12,4 +12,5 @@ Versions in this folder:
     poisson_config.py           Poisson number of fragments per length bin
     power_law_check_config.py   pure power law, for checking the -1.71 slope
     half_disable_config.py      half of non-catastrophic hits disable a satellite
+    lethal_1cm_config.py        only debris of 1 cm and larger disables a satellite
 """
