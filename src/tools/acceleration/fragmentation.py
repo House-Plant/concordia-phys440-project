@@ -288,6 +288,7 @@ class FragmentationModule(ReferenceFragmentation):
                 int(getattr(self.config, "bulk_minimum", 512)),
                 float(getattr(self.config, "bulk_mass_limit_kg", 0.01)),
                 streams,
+                summary["collision_events_by_shell"],
             )
             if cursor < len(numbers):
                 # Keep default age selection and the size-dependent disabling

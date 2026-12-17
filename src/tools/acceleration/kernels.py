@@ -825,6 +825,7 @@ def common_fragmentation(
     bulk_minimum,
     bulk_mass_limit,
     streams=None,
+    events_by_shell=None,
 ):
     """Process common debris/cratering channels, stopping at satellite removal.
 
@@ -888,6 +889,8 @@ def common_fragmentation(
         first_type = 1 if i == 1 or j == 1 else 2
         types[first_type, 2, kind] += events
         counters[1 if catastrophic else 2] += events
+        if events_by_shell is not None:
+            events_by_shell[shell, kind] += events
         pl, pq = (projectile - 2) // nq, (projectile - 2) % nq
         removed_mp = debris_mass[shell, pl, pq] * (events / debris[shell, pl, pq])
         debris[shell, pl, pq] -= events

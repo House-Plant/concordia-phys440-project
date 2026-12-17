@@ -148,3 +148,54 @@ def test_controller_flushes_short_final_interval(tmp_path, monkeypatch, run_meth
     assert len(rows) == 3
     assert {float(row["time_s"]) for row in rows} == {75.0}
     assert {float(row["dt_s"]) for row in rows} == {75.0}
+
+
+def test_classified_events_survive_skipped_snapshots(tmp_path, recorder_class):
+    recorder = recorder_class(
+        SimpleNamespace(
+            output_path=tmp_path / "events.csv", record_interval_seconds=100
+        )
+    )
+    state = make_state()
+    state.fragmentationModule = SimpleNamespace(last_step=None)
+    for step in range(4):
+        state.fragmentationModule.last_step = {
+            "time": state.time,
+            "dt": 30.0,
+            "collision_events_by_shell": np.array([[1, 0], [0, 2], [0, 0]]),
+            "fragments_per_shell": np.array([100, 20, 0]),
+            "catastrophic_active_events_per_shell": np.array([1, 0, 0]),
+        }
+        advance(recorder, state, 30.0, (1, 2, 0))
+    recorder.finish(state)
+    rows = read_rows(recorder.output_path)
+    assert len(rows) == 3
+    assert [int(r["catastrophic_collision_events"]) for r in rows] == [4, 0, 0]
+    assert [int(r["noncatastrophic_collision_events"]) for r in rows] == [0, 8, 0]
+    assert [int(r["fragments_created"]) for r in rows] == [400, 80, 0]
+    assert [int(r["catastrophic_active_collision_events"]) for r in rows] == [4, 0, 0]
+    advance(recorder, state, 30.0)  # Stale diagnostics must not be counted again.
+    recorder.finish(state)
+    assert all(
+        r["catastrophic_collision_events"] == ""
+        for r in read_rows(recorder.output_path)[-3:]
+    )
+
+
+def test_missing_classification_is_unknown_not_zero(tmp_path, recorder_class):
+    recorder = recorder_class(
+        SimpleNamespace(output_path=tmp_path / "events.csv", record_interval_seconds=0)
+    )
+    state = make_state()
+    advance(recorder, state, 30.0, (0, 4, 0))
+    rows = read_rows(recorder.output_path)
+    assert rows[1]["collision_events"] == "4"
+    assert all(
+        row[column] == ""
+        for row in rows
+        for column in (
+            "catastrophic_collision_events",
+            "noncatastrophic_collision_events",
+            "fragments_created",
+        )
+    )

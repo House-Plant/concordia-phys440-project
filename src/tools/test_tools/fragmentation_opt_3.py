@@ -248,6 +248,10 @@ class FragmentationModule:
         if events == 0:
             return
 
+        summary["collision_events_by_shell"][shell, 0 if catastrophic else 1] += events
+        if catastrophic and (first[0] == "active" or second[0] == "active"):
+            summary["catastrophic_active_events_per_shell"][shell] += events
+
         # Count this collision type, e.g. "active-debris": [catastrophic, non-catastrophic]
         pair_type = self.pair_type(first, second)
         if pair_type not in summary["events_by_type"]:
@@ -951,6 +955,10 @@ class FragmentationModule:
             "collisions": 0,
             "catastrophic_events": 0,
             "noncatastrophic_events": 0,
+            "collision_events_by_shell": np.zeros((shell_count, 2), dtype=np.int64),
+            "catastrophic_active_events_per_shell": np.zeros(
+                shell_count, dtype=np.int64
+            ),
             "skipped_events": 0,
             "disabled_satellites": 0,
             "destroyed_active": 0,

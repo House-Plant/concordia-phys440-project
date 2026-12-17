@@ -159,13 +159,43 @@ Both standard and accelerated recorders use this implementation. The controller'
 manual stepping callers should also call `finish` when stopping.
 
 Each CSV row describes one shell at `time_s`. Population and age/size histograms
-are endpoint snapshots; `collision_events` sums **all** events since the previous
+and the tracked `active_total_mass_kg`, `derelict_total_mass_kg`, and
+`debris_total_mass_kg` shell totals are endpoint snapshots;
+`collision_events` sums **all** events since the previous
 snapshot, and `dt_s` is that full recorded interval, including a shorter final
 interval. Divide events by `dt_s` for a collision rate. Debris size columns are
 cumulative counts below each upper edge, not independent bins. Shell altitudes,
 volumes and the lowest debris length edge must be recovered from the run config;
-they are not saved in this CSV. Snapshots omit area-to-mass histograms, tracked
-masses and individual orbital elements, and are not restart checkpoints.
+they are not saved in this CSV. Snapshots omit area-to-mass histograms, mass
+histograms and individual orbital elements, and are not restart checkpoints.
+
+The recorder also accumulates `catastrophic_collision_events`,
+`noncatastrophic_collision_events`, and `fragments_created` by shell over each
+recorded interval. Classification comes directly from the fragmentation module's
+processed-event tally (including compiled channels); skipped events are excluded
+from the two classified counts. The original `collision_events` column remains
+the collision sampler's full tally. Catastrophic counts include debris-on-debris
+events, not only spacecraft destruction. If any step in an interval lacks fresh
+fragmentation diagnostics, all three detail fields are blank to indicate unknown
+values. Neither event times within an interval nor angular positions are recorded.
+
+`catastrophic_active_collision_events` separately counts catastrophic events
+involving at least one active satellite, once per event (not once per participant).
+It is accumulated from the fragmentation handler's shell tally, including active
+channels handed back by the compiled kernel; unmeasured intervals remain blank.
+
+The offline orbital observatory is built with
+`python -m tools.visualization.orbital_observatory --case CASE --telemetry REPLAY`.
+When adding spatial telemetry through a replay, the renderer verifies exact
+agreement with every original shell CSV field before using it. It groups adjacent
+recorded intervals to keep the inline visualization below 1 MB, sums every event
+count, and uses the last observed population in each group. Impact samples use
+independent illustrative angular positions in their recorded shells, with at most
+48 simultaneous samples and 8 per shell. Both all-catastrophic and active-only
+filters use actual classified counts. Sampling and rendering run outside physics.
+By default, the renderer selects the completed mainline growth case with the
+largest increase in time-normalized collision rate between its first and last
+ten-year windows. Smoke runs and numerical variants are excluded.
 
 This document defines the intended contract.
 
