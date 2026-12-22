@@ -170,3 +170,47 @@ channel can reach the leap threshold (same conditional event law,
 different RNG draw order). This specifically targets the non-leaping
 overhead seen at initialization and the 50x stress state.
 Raw measurements: `minimal_backend_measurements_round2.json`.
+
+## Source preservation and remaining numerical assumptions
+
+Direct ordered-line comparison after the third implementation pass (excluding
+final blank lines): collision has 173/173 original lines retained (179 total);
+fragmentation has 1,125/1,139 original lines retained (1,198 total). The
+collision change is an import plus a dispatch in step; the remaining methods
+are identical. Fragmentation retains 22 original methods verbatim, including
+step, crater_target, the physical breakup equations, A/M model, original
+cloud mass correction, and disabling probability. Its pair handler uses the
+same classification and state updates, with a scalar-count cache and sampling
+dispatch. This comparison excludes the separate helpers.
+
+The candidate inherits the production controller's 62,500-second cap and
+inactive absolute collision-count target; those differ from the earlier
+handmade default. Surviving inactive targets can still be hit more than once
+within a stage, based on frozen pooled mean masses, unlike original full
+reservation. The 0.005 exposure bound is an expected local inventory/mass
+bound, not a trajectory error guarantee. The low-activity grouped-SSA
+selection does not change that survivor policy. It is justified only while
+radius and avoidance are identical for all A/M bins of one length group.
+
+Bulk breakups reuse the calibrated moment closure, not a new NASA physical
+law; rare marginal correlations and higher moments are approximated.
+The production physical assumptions and references remain documented in
+`acceleration_assumptions.md`. The candidate never substitutes an aggregate
+response for an active-satellite impact. Response sampling is conditioned on
+the same batch reference mass/parent cap and requires mass budget equal to
+reference mass within the existing numerical tolerance. The original
+mass-corrected individual sampler remains the fallback.
+
+The CDF sampler uses conditional binomial draws and inverse CDF tables:
+it preserves the law within finite floating/uniform precision. The candidate
+uses one persistent fragmentation RNG stream rather than adaptive shell
+threading. A same-seed difference from threaded production or from the
+low-rate SSA dispatch is therefore expected; compare ensembles and
+convergence, not just an individual path. Vectorized atmosphere, source/sink
+and recorder are unchanged. Full-run timing excludes CSV recording in both
+backends; this isolates evolution costs and does not measure total report
+pipeline wall time.
+
+The third benchmark run is [50941341453](https://github.com/House-Plant/concordia-phys440-project/actions/runs/50941341453).
+The regression job reports 18 tests passed. The matched-state and full-run
+timing acceptance checks are separate from those regressions.

@@ -128,6 +128,24 @@ The current model alignment, citations and numerical limitations are in
 [the historical acceleration report](reports/acceleration.md) used a different
 physical scenario and are retained with that provenance.
 
+
+### Original-module-first candidate
+
+The report-finalization branch includes an experimental backend copied from
+`collision_opt_2` and `fragmentation_opt_3`, with narrow, independently
+selectable numerical helpers. Existing production and reference configs are
+unchanged until the candidate passes the timing and scientific checks.
+
+```sh
+uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/minimal_config.py --years 50
+uv run --locked pytest -q tests/test_minimal_backend.py tests/test_state_mass.py
+uv run --locked python scripts/ablate_minimal_backend.py --full-run --growth-years 50 --nfl-years 100 --seeds 42 --variants production minimal_adaptive --output results/benchmarks/minimal_full_compare.json
+```
+
+See [the minimal-backend audit](reports/minimal_backend_audit.md) for measured
+ablations, original-module preservation, physical/numerical distinctions,
+and the remaining acceptance criteria.
+
 ## Repository infrastructure
 
 All setup/check/synchronization scripts and their tests live under `maintenance/`
