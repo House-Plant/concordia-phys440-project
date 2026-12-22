@@ -8,7 +8,7 @@ growth_config = "src/tools/sourcesink/config/none_config.py"
 nfl_config = "src/tools/sourcesink/config/none_config.py"
 
 simulation = controller(
-    "src/tools/core/config/opt_config.py",
+    "src/tools/core/config/full_config.py",
     seed=43,
     overload_sourcesink_config_path=growth_config,
 )

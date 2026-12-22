@@ -199,28 +199,18 @@ ten-year windows. Smoke runs and numerical variants are excluded.
 
 This document defines the intended contract.
 
-## Implementation templates
+## Implementation locations
 
-Each module has a class scaffold and a Python configuration template:
+The shared state and controller contract above is implemented by the modules
+in the standard physics directories. Individual and tau modes use
+`collision/collision.py` and `fragmentation/fragmentation.py`; full mode uses
+their respective `full.py` implementations. Atmosphere, source/sink and recorder
+are shared across all modes. The shared compiled kernels are in
+`core/compiled_kernels.py`; the breakup tables and response calibration live
+with fragmentation. The three global entry points and their common physical
+inputs are in `core/config/`.
 
-| Module | Class file | Config file |
-| --- | --- | --- |
-| Source-sink | `src/tools/sourcesink/sourcesink.py` (`SourceSinkModule`) | `src/tools/sourcesink/config/default_config.py` |
-| Collision | `src/tools/collision/collision.py` (`CollisionModule`) | `src/tools/collision/config/default_config.py` |
-| Fragmentation | `src/tools/fragmentation/fragmentation.py` (`FragmentationModule`) | `src/tools/fragmentation/config/default_config.py` |
-| Atmosphere | `src/tools/atmosphere/atmosphere.py` (`AtmosphereModule`) | `src/tools/atmosphere/config/default_config.py` |
-| Recorder | `src/tools/recorder/recorder.py` (`RecorderModule`) | `src/tools/recorder/config/default_config.py` |
-
-The classes are also importable from their packages, for example
-`from tools.collision import CollisionModule`. Pass the path to a trusted Python
-configuration file and the shared global configuration to the constructor.
-Construction executes that file and reads its `config` dictionary, containing
-`model`, `parameters`, and `input_paths`. These are starter conventions owned by
-each module; designers can extend them as their models take shape. The templates
-provide no calibrated physics defaults. Replace their TODOs, validate the chosen
-settings against global definitions, and define input-path resolution in the module.
-
-Every scaffold's `step(state)` raises `NotImplementedError` until implemented.
-The comments describe its population ownership, random stream, and handoff rules.
-These scaffolds follow the contract above; the controller and initializer still
-need to be completed to construct them and call them in the specified order.
+Original handmade implementations and historical settings are preserved in
+`reference/`. The full backend still inherits some of the reference methods,
+so those dependencies remain explicit. The reference files are not alternative
+production entry points. See the repository README and the consolidation audit.

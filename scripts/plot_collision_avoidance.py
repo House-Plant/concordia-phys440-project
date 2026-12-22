@@ -10,8 +10,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from tools.test_tools import collision_config_opt
-from tools.test_tools.collision_opt import CollisionModule
+from tools.reference.config import collision_config_opt
+from tools.reference.collision_opt import CollisionModule
 
 output = Path(__file__).resolve().parents[1] / "results/environment_inputs"
 output.mkdir(parents=True, exist_ok=True)

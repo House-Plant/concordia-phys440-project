@@ -26,7 +26,7 @@ class controller:
     ):
         # Build the state through the config specified initializer
         # Dalls back on default initializer (tools.core.initializer) if none is specified in config
-        # Falls back to default config file (tools.core.config.default_config) if none is provided
+        # Falls back to default config file (tools.core.config.full_config) if none is provided
         self.config = None
         self.State = None
 
@@ -228,7 +228,7 @@ class controller:
     ):
         # config is imported either from the path provided, or from it's default location in tools.core.config
         if config_file_path is None:
-            import tools.core.config.default_config as config
+            import tools.core.config.full_config as config
         else:
             config = self._load_module(config_file_path)
 

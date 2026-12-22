@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tools.core.config import default_config as grid
+from tools.core.config import physical as grid
 from tools.data_import import esa_interpreter, satcat_interpreter
 from tools.data_import.population_interpreter import integer_counts, read_debris
 

@@ -3,11 +3,11 @@ import numpy as np
 import pytest
 
 from tools.core.controller import controller
-from tools.core.config import individual_config, tau_config, full_config, opt_config
-from tools.collision.minimal import CollisionModule as MinimalCollision
-from tools.fragmentation.minimal import FragmentationModule as MinimalFragmentation
-from tools.acceleration.collision import CollisionModule as FullCollision
-from tools.acceleration.fragmentation import FragmentationModule as FullFragmentation
+from tools.core.config import individual_config, tau_config, full_config
+from tools.collision.collision import CollisionModule as MinimalCollision
+from tools.fragmentation.fragmentation import FragmentationModule as MinimalFragmentation
+from tools.collision.full import CollisionModule as FullCollision
+from tools.fragmentation.full import FragmentationModule as FullFragmentation
 
 
 def config(mode):
@@ -33,13 +33,11 @@ def test_individual_and_tau_differ_only_in_collision_sampler_and_output():
     assert ac.sampling == "compiled" and bc.sampling == "hybrid"
     assert not ac.hybrid and bc.hybrid
     assert not ac.adaptive_hybrid and bc.adaptive_hybrid
-    assert full_config.default_module_paths == opt_config.default_module_paths
-    assert full_config.default_module_paths is not opt_config.default_module_paths
     for mode in (individual_config, tau_config, full_config):
         for name in ("dt", "dt_min", "dt_max", "n", "alpha", "collision_window_seconds"):
-            assert getattr(mode, name) == getattr(opt_config, name)
-        assert mode.default_module_paths["scp"] == opt_config.default_module_paths["scp"]
-        assert mode.default_module_paths["acp"] == opt_config.default_module_paths["acp"]
+            assert getattr(mode, name) == getattr(full_config, name)
+        assert mode.default_module_paths["scp"] == full_config.default_module_paths["scp"]
+        assert mode.default_module_paths["acp"] == full_config.default_module_paths["acp"]
     assert len({module_config(m, "rcp").output_path for m in (
         individual_config, tau_config, full_config
     )}) == 3

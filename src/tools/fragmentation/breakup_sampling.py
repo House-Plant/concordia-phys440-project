@@ -6,9 +6,9 @@ mass bookkeeping and diagnostics. These helpers generate fragment histograms.
 
 import numpy as np
 
-from tools.acceleration.binomial_tables import prepare
-from tools.acceleration.kernels import aggregate_response, breakups
-from tools.acceleration.responses import prepare_responses
+from tools.fragmentation.binomial_tables import prepare
+from tools.core.compiled_kernels import aggregate_response, breakups
+from tools.fragmentation.responses import prepare_responses
 
 
 def _response_grid(model, state):

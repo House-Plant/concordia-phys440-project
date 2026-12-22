@@ -241,3 +241,20 @@ simulations; timestep refinement and independent ensembles are necessary
 for numerical-accuracy claims. The older default and exact_config preserve
 original full reservation for separate tests. The existing minimal_config
 is retained as an experimental tau-plus-bulk candidate, not a public tier.
+
+## Repository consolidation
+
+The paths above describe the historical benchmark commits. In the cleaned
+layout the original-based modules are `collision/collision.py` and
+`fragmentation/fragmentation.py`; full versions are `full.py` in each physics
+directory. All historical handmade source files live in `tools/reference`;
+the original production inheritance links are preserved there. The compiled
+kernels are shared in `core/compiled_kernels.py`, and fragmentation owns its
+tables and calibration. The three public modes import the common
+`core/config/physical.py`. Historical global configs and the experimental
+tau-plus-bulk path live in `reference/config`. The old package and duplicate
+active config files are deleted; controller() now selects full by default.
+No physical inputs or sampling algorithms were changed in this move.
+The old import paths in serialized pickle checkpoints are not compatible;
+reproduce those using the exact original commit. Numerical benchmarks above
+remain associated with their original commit IDs.

@@ -8,13 +8,14 @@ import pytest
 
 from tests.test_acceleration import BookkeepingOracle, assert_state_equal
 from tests.test_fragmentation import make_state
-from tools.acceleration.collision import CollisionModule as FastCollision
-from tools.acceleration.fragmentation import FragmentationModule as FastFragmentation
-from tools.acceleration.recorder import RecorderModule as FastRecorder
-from tools.core.config import default_config, opt_config
+from tools.collision.full import CollisionModule as FastCollision
+from tools.fragmentation.full import FragmentationModule as FastFragmentation
+from tools.recorder.recorder import RecorderModule as FastRecorder
+from tools.core.config import full_config as opt_config
+from tools.reference.config import core_config as default_config
 from tools.recorder.recorder import RecorderModule
-from tools.test_tools import collision_config_opt, fragmentation_config_opt
-from tools.test_tools.collision_opt_2 import CollisionModule as DefaultCollision
+from tools.reference.config import collision_config_opt, fragmentation_config_opt
+from tools.reference.collision_opt_2 import CollisionModule as DefaultCollision
 
 
 def public_settings(module):
@@ -22,7 +23,7 @@ def public_settings(module):
 
 
 def test_accelerated_configs_share_all_default_physical_inputs():
-    from tools.acceleration import exact_config
+    from tools.reference.config import compiled_config as exact_config
 
     numerical = {"default_module_paths", "dt_max", "n", "collision_window_seconds"}
     for name, value in public_settings(default_config).items():
@@ -53,8 +54,8 @@ def test_acceleration_initializes_the_same_esa_environment_and_source_model(
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     from benchmark_simulation import build
 
-    normal = build(42, "src/tools/core/config/default_config.py")
-    fast = build(42, "src/tools/core/config/opt_config.py")
+    normal = build(42, "src/tools/reference/config/core_config.py")
+    fast = build(42, "src/tools/core/config/full_config.py")
     assert_state_equal(normal.state, fast.state)
     assert fast.state.debris_counts[:, 0].sum() > 0  # ESA millimetre background
     assert type(fast.sourcesink) is type(normal.sourcesink)

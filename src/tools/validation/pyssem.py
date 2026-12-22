@@ -93,11 +93,11 @@ def current_metadata(scenario, growth_years, nfl_years, pmd):
         growth_years=growth_years,
         nfl_years=nfl_years,
         pmd=pmd,
-        core_config=public_config("tools.core.config.opt_config"),
+        core_config=public_config("tools.core.config.full_config"),
         growth_config=source,
-        collision_config=public_config("tools.acceleration.collision_config"),
-        fragmentation_config=public_config("tools.acceleration.fragmentation_config"),
-        atmosphere_config=public_config("tools.acceleration.atmosphere_config"),
+        collision_config=public_config("tools.collision.config.full_config"),
+        fragmentation_config=public_config("tools.fragmentation.config.full_config"),
+        atmosphere_config=public_config("tools.atmosphere.config.default_config"),
         sha256={
             str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in [

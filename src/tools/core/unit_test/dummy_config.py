@@ -3,7 +3,7 @@
 # you need to specify the module you want to use here in the config, this is how the algorithm knows how to use it.
 # default_module_paths = {"ccp": "src/tools/module/config/module_config.py"}
 
-from tools.core.config import default_config
+from tools.reference.config import core_config as default_config
 
 default_module_paths = {
     "rcp": "src/tools/core/unit_test/recorder_config.py",

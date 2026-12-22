@@ -9,16 +9,16 @@ import numpy as np
 import pytest
 
 from tests.test_fragmentation import make_state
-from tools.acceleration.atmosphere import AtmosphereModule as FastAtmosphere
-from tools.acceleration.collision import CollisionModule as FastCollision
-from tools.acceleration.fragmentation import FragmentationModule as FastFragmentation
-from tools.acceleration.kernels import balance_cloud, grouped_collisions
-from tools.atmosphere.atmosphere import AtmosphereModule as OriginalAtmosphere
+from tools.atmosphere.atmosphere import AtmosphereModule as FastAtmosphere
+from tools.collision.full import CollisionModule as FastCollision
+from tools.fragmentation.full import FragmentationModule as FastFragmentation
+from tools.core.compiled_kernels import balance_cloud, grouped_collisions
+from tools.reference.atmosphere import AtmosphereModule as OriginalAtmosphere
 from tools.atmosphere.config import default_config as atmosphere_config
-from tools.test_tools import collision_config_opt
-from tools.test_tools.collision_config_opt import active_active
-from tools.test_tools.collision_opt import CollisionModule as OriginalCollision
-from tools.test_tools.fragmentation_opt_3 import (
+from tools.reference.config import collision_config_opt
+from tools.reference.config.collision_config_opt import active_active
+from tools.reference.collision_opt import CollisionModule as OriginalCollision
+from tools.reference.fragmentation_opt_3 import (
     FragmentationModule as OriginalFragmentation,
 )
 
@@ -261,7 +261,7 @@ def test_surviving_targets_can_receive_repeated_noncatastrophic_hits():
 def test_monthly_recorder_keeps_event_totals_and_flushes(tmp_path):
     import csv
 
-    from tools.acceleration.recorder import RecorderModule
+    from tools.recorder.recorder import RecorderModule
 
     state = make_state()
     path = tmp_path / "snapshots.csv"
@@ -282,7 +282,7 @@ def test_monthly_recorder_keeps_event_totals_and_flushes(tmp_path):
 
 
 def test_validation_of_recorded_checkpoint_preserves_source_csv(tmp_path, monkeypatch):
-    from tools.acceleration.recorder import RecorderModule
+    from tools.recorder.recorder import RecorderModule
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     from validate_acceleration import load_trial
@@ -300,7 +300,7 @@ def test_validation_of_recorded_checkpoint_preserves_source_csv(tmp_path, monkey
 
 
 def test_bulk_response_preserves_large_sample_moments():
-    from tools.acceleration.kernels import aggregate_response
+    from tools.core.compiled_kernels import aggregate_response
 
     means = np.array([[[2.0, 3.0, 0.0, 0.0], [2.0, 3.0, 0.0, 0.0]]])
     factors = np.zeros((1, 2, 4, 4))
@@ -326,7 +326,7 @@ def test_bulk_response_preserves_large_sample_moments():
     [(1280.0, 1267200.0), (7.68, 1536.0), (12.8, 11.52), (2.2, 0.18)],
 )
 def test_rare_count_sampler_preserves_burst_mean_and_variance(mean, variance):
-    from tools.acceleration.kernels import nonnegative_count
+    from tools.core.compiled_kernels import nonnegative_count
 
     rng = np.random.default_rng(83)
     draws = np.array([nonnegative_count(rng, mean, variance) for _ in range(100000)])
@@ -336,7 +336,7 @@ def test_rare_count_sampler_preserves_burst_mean_and_variance(mean, variance):
 
 
 def test_bulk_interpolation_preserves_expected_mass_between_grid_nodes():
-    from tools.acceleration.kernels import aggregate_response
+    from tools.core.compiled_kernels import aggregate_response
 
     means = np.array([[[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]])
     factors = np.zeros((1, 2, 3, 3))
@@ -347,7 +347,7 @@ def test_bulk_interpolation_preserves_expected_mass_between_grid_nodes():
 
 
 def test_residual_integration_retains_rare_fragment_probability():
-    from tools.acceleration.kernels import residual_moments
+    from tools.core.compiled_kernels import residual_moments
 
     masses = np.array([[0.1, 0.02, 0.005], [1.0, 0.2, 0.05]])
     probabilities = np.array([[0.1, 0.6, 0.3], [0.6, 0.399, 0.001]])
@@ -360,8 +360,8 @@ def test_residual_integration_retains_rare_fragment_probability():
 
 
 def test_importance_response_moments_match_original_sampler():
-    from tools.acceleration.binomial_tables import prepare
-    from tools.acceleration.kernels import response_moments, response_samples
+    from tools.fragmentation.binomial_tables import prepare
+    from tools.core.compiled_kernels import response_moments, response_samples
 
     masses = np.array([[0.1, 0.02, 0.005], [1.0, 0.2, 0.05]])
     probabilities = np.array([[0.1, 0.6, 0.3], [0.6, 0.399, 0.001]])
@@ -413,7 +413,7 @@ def test_importance_response_moments_match_original_sampler():
 
 
 def test_tau_leap_keeps_critical_inventory_exact():
-    from tools.acceleration.kernels import leaped_collisions
+    from tools.core.compiled_kernels import leaped_collisions
 
     channels = np.array([[2, 2]], dtype=np.int64)
     consumed = np.ones((1, 3, 3), dtype=np.bool_)
@@ -445,7 +445,7 @@ def test_tau_leap_keeps_critical_inventory_exact():
 
 
 def test_hybrid_preserves_exact_channel_first_arrival_order():
-    from tools.acceleration.kernels import collision_events, leaped_collisions
+    from tools.core.compiled_kernels import collision_events, leaped_collisions
 
     counts = np.array([[10, 15, 800, 900]])
     channels = np.array([(i, j) for i in range(4) for j in range(i, 4)])

@@ -16,12 +16,12 @@ from statistics import median
 from time import perf_counter
 
 from benchmark_simulation import YEAR, build, summary
-from tools.collision.minimal import CollisionModule
-from tools.fragmentation.minimal import FragmentationModule
+from tools.collision.collision import CollisionModule
+from tools.fragmentation.fragmentation import FragmentationModule
 from tools.core.randomness import RandomStreams
-from tools.test_tools import collision_config_opt, fragmentation_config_opt
-from tools.test_tools.collision_opt_2 import CollisionModule as OriginalCollision
-from tools.test_tools.fragmentation_opt_3 import FragmentationModule as OriginalFragmentation
+from tools.reference.config import collision_config_opt, fragmentation_config_opt
+from tools.reference.collision_opt_2 import CollisionModule as OriginalCollision
+from tools.reference.fragmentation_opt_3 import FragmentationModule as OriginalFragmentation
 
 from types import SimpleNamespace
 

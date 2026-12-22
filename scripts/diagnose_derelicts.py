@@ -261,7 +261,7 @@ def main():
         out=np.zeros_like(shell_masses),
         where=shell_counts > 0,
     )
-    paths = list(Path("src/tools/acceleration").glob("*.py")) + [
+    paths = list(Path("src/tools").rglob("*.py")) + [
         Path(args.launch_config),
         Path(NONE),
     ]

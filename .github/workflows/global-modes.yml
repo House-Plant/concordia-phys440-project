@@ -15,7 +15,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
         with:
@@ -26,4 +26,4 @@ jobs:
           enable-cache: false
       - run: uv python install
       - run: uv sync --locked
-      - run: uv run --locked pytest -q tests/test_global_modes.py tests/test_minimal_backend.py tests/test_state_mass.py
+      - run: uv run --locked pytest -q tests maintenance/tests

@@ -1,7 +1,7 @@
 
 from tools.core.controller import controller
 from tools.core.unit_test import dummy_config
-from tools.collision.config import default_config as collision_config
+from tools.reference.config import collision_config
 
 # 1. Initialize simulation
 simulation = controller(

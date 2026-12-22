@@ -28,7 +28,7 @@ def read_rows(path):
 def test_observation_preserves_trajectory_rng_and_existing_output(
     tmp_path, monkeypatch, runner
 ):
-    from tools.acceleration import recorder_config
+    from tools.recorder.config import full_config as recorder_config
 
     sentinel = tmp_path / "existing.csv"
     sentinel.write_text("existing research output\n")
@@ -54,7 +54,7 @@ def test_observation_preserves_trajectory_rng_and_existing_output(
 
     comparison_recorder = runner.write_config(
         tmp_path / "comparison_recorder.py",
-        "tools.acceleration.recorder_config",
+        "tools.recorder.config.full_config",
         output_path=str(tmp_path / "comparison.csv"),
     )
     plain = controller(

@@ -261,22 +261,22 @@ def run_case(
     )
     recorder_config = write_config(
         directory / "recorder_config.py",
-        "tools.acceleration.recorder_config",
+        "tools.recorder.config.full_config",
         output_path=str(directory / "simulation.csv"),
     )
     core = write_config(
         directory / "core_config.py",
-        "tools.core.config.opt_config",
+        "tools.core.config.full_config",
         **{key: value for key, value in numerics.items() if key == "dt_max"},
     )
     collision = write_config(
         directory / "collision_config.py",
-        "tools.acceleration.collision_config",
+        "tools.collision.config.full_config",
         **{key: value for key, value in numerics.items() if key == "leap_epsilon"},
     )
     fragmentation = write_config(
         directory / "fragmentation_config.py",
-        "tools.acceleration.fragmentation_config",
+        "tools.fragmentation.config.full_config",
         **{
             key: value for key, value in numerics.items() if key.startswith("response_")
         },

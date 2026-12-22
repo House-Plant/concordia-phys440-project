@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 
 from tests.test_fragmentation import make_state
-from tools.test_tools import collision_config_opt
-from tools.test_tools.collision_opt import CollisionModule as OriginalCollision
-from tools.test_tools.collision_opt_2 import CollisionModule
+from tools.reference.config import collision_config_opt
+from tools.reference.collision_opt import CollisionModule as OriginalCollision
+from tools.reference.collision_opt_2 import CollisionModule
 
 
 @pytest.mark.parametrize("active_avoidance", [0.0, 1.0])

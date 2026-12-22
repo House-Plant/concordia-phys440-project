@@ -13,7 +13,7 @@ from runpy import run_path
 from nrlmsise00 import msise_model
 
 root = Path(__file__).resolve().parents[1]
-config = run_path(str(root / "src/tools/core/config/default_config.py"))
+config = run_path(str(root / "src/tools/reference/config/core_config.py"))
 rows = []
 for altitude in (225, 425, 525, 825, 1125, 1525):
     row = dict(

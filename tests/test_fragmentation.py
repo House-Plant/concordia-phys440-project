@@ -9,12 +9,12 @@ import numpy as np
 
 from tools.core.randomness import RandomStreams
 from tools.core.state import SimulationState
-from tools.fragmentation.fragmentation import FragmentationModule
+from tools.reference.fragmentation import FragmentationModule
 
 # Path to the default config, from the project root (this file is in tests/)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = (
-    PROJECT_ROOT / "src" / "tools" / "fragmentation" / "config" / "default_config.py"
+    PROJECT_ROOT / "src" / "tools" / "reference" / "config" / "fragmentation_config.py"
 )
 
 

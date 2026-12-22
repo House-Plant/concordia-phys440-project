@@ -9,9 +9,9 @@ import numpy as np
 from benchmark_simulation import NullRecorder, summary
 from scipy.stats import gamma
 
-from tools.acceleration.atmosphere import AtmosphereModule
-from tools.acceleration.collision import CollisionModule
-from tools.acceleration.fragmentation import FragmentationModule
+from tools.atmosphere.atmosphere import AtmosphereModule
+from tools.collision.full import CollisionModule
+from tools.fragmentation.full import FragmentationModule
 from tools.core.randomness import RandomStreams
 
 

@@ -7,7 +7,7 @@ is approximate and requires its separate survival and exposure policy.
 
 import numpy as np
 
-from tools.acceleration.kernels import grouped_collisions, leaped_collisions
+from tools.core.compiled_kernels import grouped_collisions, leaped_collisions
 
 
 def sample_compiled_step(self, state, mode):

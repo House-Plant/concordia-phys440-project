@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from tools.core.config import default_config as default
+from tools.reference.config import core_config as default
 from tools.core.initializer import build_state
 
 
@@ -21,10 +21,10 @@ def build_normal_state(tmp_path, **overrides):
             }
         )
         for key, module in {
-            "ccp": "tools.collision.config.default_config",
-            "fgp": "tools.fragmentation.config.default_config",
+            "ccp": "tools.reference.config.collision_config",
+            "fgp": "tools.reference.config.fragmentation_config",
             "scp": "tools.sourcesink.config.default_config",
-            "acp": "tools.atmosphere.config.default_config",
+            "acp": "tools.reference.config.atmosphere_config",
             "rcp": "tools.recorder.config.default_config",
         }.items()
     }

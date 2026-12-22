@@ -21,7 +21,7 @@ def main():
     results = {}
     for backend in ("reference", "compiled_exact"):
         if backend == "reference":
-            from tools.core.config import default_config
+            from tools.reference.config import core_config as default_config
             from tools.core.controller import controller
 
             def default_class(key, name):
@@ -34,9 +34,9 @@ def main():
             FragmentationModule = default_class("fgp", "FragmentationModule")
             AtmosphereModule = default_class("acp", "AtmosphereModule")
         else:
-            from tools.acceleration.atmosphere import AtmosphereModule
-            from tools.acceleration.collision import CollisionModule
-            from tools.acceleration.fragmentation import FragmentationModule
+            from tools.atmosphere.atmosphere import AtmosphereModule
+            from tools.collision.full import CollisionModule
+            from tools.fragmentation.full import FragmentationModule
         trials = []
         for _ in range(3):
             sim = pickle.loads(data)

@@ -31,13 +31,8 @@ class NullRecorder:
         pass
 
 
-def build(seed=42, config_path="src/tools/core/config/opt_config.py"):
-    from tools.acceleration import recorder
-
-    with (
-        patch("tools.recorder.recorder.RecorderModule", NullRecorder),
-        patch.object(recorder, "RecorderModule", NullRecorder),
-    ):
+def build(seed=42, config_path="src/tools/core/config/full_config.py"):
+    with patch("tools.recorder.recorder.RecorderModule", NullRecorder):
         return controller(config_path, seed=seed)
 
 
@@ -85,7 +80,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--years", type=float, default=50)
     p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--config", default="src/tools/core/config/opt_config.py")
+    p.add_argument("--config", default="src/tools/core/config/full_config.py")
     p.add_argument("--resume", type=Path)
     p.add_argument("--checkpoint", type=Path)
     p.add_argument("--max-wall", type=float, default=float("inf"))
@@ -111,7 +106,7 @@ def main():
     else:
         sim = build(args.seed, args.config)
     if args.reference:
-        from tools.core.config import default_config as reference
+        from tools.reference.config import core_config as reference
 
         # Select the implementations actually used by the current default,
         # including size-grouped collision sampling and shared physical inputs.
@@ -139,9 +134,9 @@ def main():
         sim.config.collision_window_seconds = reference.collision_window_seconds
         sim.collision_window_seconds = reference.collision_window_seconds
     if args.accelerated:
-        from tools.acceleration.atmosphere import AtmosphereModule
-        from tools.acceleration.collision import CollisionModule
-        from tools.acceleration.fragmentation import FragmentationModule
+        from tools.atmosphere.atmosphere import AtmosphereModule
+        from tools.collision.full import CollisionModule
+        from tools.fragmentation.full import FragmentationModule
 
         sim.collision = sim.state.collisionModule = CollisionModule(
             sim.collision.config
@@ -178,7 +173,7 @@ def main():
     if args.collision_minimum is not None:
         sim.collision.config.bulk_minimum = args.collision_minimum
     if args.record:
-        from tools.acceleration.recorder import RecorderModule
+        from tools.recorder.recorder import RecorderModule
 
         sim.recorder = sim.state.recorderModule = RecorderModule(
             SimpleNamespace(output_path=args.record, record_interval_seconds=YEAR / 12)

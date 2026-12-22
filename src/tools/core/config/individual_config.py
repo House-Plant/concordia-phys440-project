@@ -4,7 +4,7 @@ Same physical inputs, timestep and surviving-target policy as tau_config.
 No collision tau leaps or aggregate breakup clouds. Exact conditional
 sampling does not imply exact continuous orbital dynamics.
 """
-from tools.core.config.opt_config import *  # noqa: F403
+from tools.core.config.full_config import *  # noqa: F403
 
 default_module_paths = dict(default_module_paths)  # noqa: F405
 default_module_paths.update(

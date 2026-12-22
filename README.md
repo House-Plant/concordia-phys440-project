@@ -79,106 +79,84 @@ run scripts from a terminal at that root. Tasks and VS Code notebook kernels
 start there too, so data/output paths are `data/raw/...` and `results/...`.
 If using another launcher or an existing terminal, check its working directory.
 
-## Simulation performance modes
+## Simulation modes and architecture
 
-`src/tools/core/config/opt_config.py` selects the accelerated simulation. It keeps
-the current default's ESA initialization, avoidance, size-dependent disabling,
-NASA breakup law, mass bookkeeping, launches, retirement and atmospheric model.
-Physical inputs are inherited from the default rather than copied. Numba compiles the
-numerical loops; initial compilation and response calibration are cached locally.
-Output goes to `results/simulation_fast.csv` as monthly population snapshots with
-all collisions accumulated over each recorded interval (`dt_s`).
+The three public simulation configs live in `src/tools/core/config/`.
+`controller()` selects **full** by default; explicitly select a configuration
+for a controlled experiment. All share the physical and integration settings
+in `physical.py` (including the 62,500 s timestep cap).
 
-The fast mode uses controlled numerical approximations for abundant channels:
-Poisson tau leaps with a 0.5% expected competing-inventory/crater-mass exposure guard, and
-correlated moment responses calibrated from the original mass-corrected breakup
-sampler for batches of at least 128 breakups with reference mass at most 10 kg.
-Calibration integrates residual-deposit probabilities analytically and uses
-importance sampling for rare area-to-mass outcomes; interpolation preserves
-expected mass between grid points.
-Well-populated outcomes retain their calibrated covariance; rare outcomes use
-nonnegative counts with the calibrated mean and variance, including bursty
-emissions. Cross-correlations involving these rare outcomes are approximated.
-Low-count channels and larger breakups remain individually sampled. The largest
-single-breakup diagnostic excludes bulk events. Grid resolution, calibration
-sample count, timestep and leap tolerance are explicit convergence controls in
-`src/tools/acceleration/`. A fixed seed is reproducible within a mode; random
-draw order differs between modes.
-
-For compiled individual-event sampling with the current default timestep and inventory
-policy, select `src/tools/acceleration/exact_config.py` instead. It writes
-`results/simulation_exact.csv`. The original Python implementations remain in
-`src/tools/test_tools/` for differential validation.
-
-Reproduce timing and save a complete restart checkpoint without overwriting old
-results:
-
-```sh
-uv run --locked python scripts/benchmark_simulation.py --accelerated --hybrid --reuse-survivors --collision-target 1000000000000 --dt-max 62500 --workers 4 --bulk-mass-limit 10 --years 200 --checkpoint results/benchmarks/year200.pkl --record results/benchmarks/year200.csv
-```
-
-`scripts/validate_acceleration.py CHECKPOINT` compares individual-event and bulk
-processing from the same late state across eight independent random streams.
-Checkpoints include populations, tracked masses, random streams and controller
-history; CSV snapshots alone cannot restore a simulation. Load only trusted
-pickle checkpoints.
-
-The current model alignment, citations and numerical limitations are in
-[the assumptions audit](reports/acceleration_assumptions.md). Earlier timings in
-[the historical acceleration report](reports/acceleration.md) used a different
-physical scenario and are retained with that provenance.
-
-
-
-### Three selectable global configurations
-
-Use these three explicit entry points in `src/tools/core/config/`:
-
-| Global config | Collision | Fragmentation | Output |
+| Config | Collision sampling | Fragmentation | Default CSV |
 | --- | --- | --- | --- |
-| `individual_config.py` | Grouped compiled SSA, no tau | Original pair loop, individual compiled clouds | `results/simulation_individual.csv` |
-| `tau_config.py` | Same, with guarded tau leaps when eligible | Exactly the same as individual | `results/simulation_tau.csv` |
-| `full_config.py` | Existing production SSA/tau | Existing compiled common-pair path, bulk responses, shell threading | `results/simulation_fast.csv` |
+| `individual_config.py` | Compiled grouped individual-event SSA | Individual mass-corrected clouds | `results/simulation_individual.csv` |
+| `tau_config.py` | Individual mode plus guarded tau leaping | Identical to individual | `results/simulation_tau.csv` |
+| `full_config.py` | Original production hybrid sampler | Production bulk responses and compiled bookkeeping, shell threading | `results/simulation_fast.csv` |
 
-Individual and tau have identical physical inputs, 62,500 s outer cap,
-inactive absolute event target, survivor reuse, and breakup sampler.
-Only the collision sampling dispatch differs (and the recorder filename).
-Keeping survivor reuse in both is intentional: otherwise the comparison
-would change the reservation policy as well as tau. The individual mode
-is a conditional sampling reference, not exact continuous orbital dynamics.
-For timestep convergence, vary the common cap independently. The older
-handmade default and exact_config remain available for original reservation
-policy tests. The historical opt_config is unchanged; full_config aliases it.
-The experimental minimal_config (tau plus bulk clouds with original pair loop)
-remains available for the earlier ablation work; it is not one of these three
-comparison modes. Existing report scripts still use their original production
-configurations, preserving reproducibility.
+Individual and tau use the same original-based physics modules and identical
+survivor reuse, breakup laws and other numerical policies. Only the collision
+sampler and output filename differ. Individual is a conditional numerical
+reference, not an exact solution of continuous orbital dynamics.
 
-```sh
-uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/individual_config.py --years 1
-uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/tau_config.py --years 1
-uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/full_config.py --years 1
+```python
+from tools.core.controller import controller
+
+sim = controller("src/tools/core/config/individual_config.py", seed=42)
+sim.run(365.25 * 86400)
 ```
 
-The benchmark script suppresses CSV by default; pass `--record PATH` to
-record benchmark data. Normal controller runs use the mode's output above.
-
-### Original-module-first candidate
-
-The report-finalization branch includes an experimental backend copied from
-`collision_opt_2` and `fragmentation_opt_3`, with narrow, independently
-selectable numerical helpers. Existing production and reference configs are
-unchanged until the candidate passes the timing and scientific checks.
+For a timing run without CSV output:
 
 ```sh
-uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/minimal_config.py --years 50
-uv run --locked pytest -q tests/test_minimal_backend.py tests/test_state_mass.py
-uv run --locked python scripts/ablate_minimal_backend.py --full-run --growth-years 50 --nfl-years 100 --seeds 42 --variants production minimal_adaptive --output results/benchmarks/minimal_full_compare.json
+uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/full_config.py --years 50
 ```
 
-See [the minimal-backend audit](reports/minimal_backend_audit.md) for measured
-ablations, original-module preservation, physical/numerical distinctions,
-and the remaining acceptance criteria.
+Replace full with individual or tau to choose another mode. The report
+experiment scripts continue to select the full production backend.
+
+### Source layout
+
+```text
+src/tools/
+  core/
+    config/                 # physical.py and the three public modes
+    compiled_kernels.py     # shared numerical kernels
+  collision/
+    collision.py            # original-based individual/tau
+    sampling.py             # grouped SSA and tau dispatch
+    full.py                 # production collision implementation
+    config/
+  fragmentation/
+    fragmentation.py        # original-based individual/tau
+    breakup_sampling.py     # individual cloud sampling helper
+    full.py                 # production compiled pair processing
+    binomial_tables.py
+    responses.py
+    config/
+  atmosphere/               # one vectorized atmosphere implementation
+  sourcesink/               # one launch/disposal implementation
+  recorder/                 # one shared recorder
+  reference/                # historical handmade modules and configs
+  test_tools/               # plotting only
+```
+
+The full implementations preserve their inherited handmade base methods in
+`reference/` where required. Historical original modules are retained
+byte-for-byte; only the archived config paths were adjusted. The experimental
+tau-plus-bulk configuration and older full-reservation controls are in
+`reference/config/`, not public modes. The old acceleration package and
+redundant active configs were removed.
+
+Full mode retains guarded Poisson tau leaps (0.005 expected exposure) and
+calibrated correlated moment responses for abundant eligible breakups.
+Neither is an error bound on the entire trajectory. The individual and tau
+modes use conditional binomial CDF sampling and the original pair handler.
+See [the assumptions audit](reports/acceleration_assumptions.md) and
+[measured ablations](reports/minimal_backend_audit.md).
+
+The relocation does not preserve Python import paths embedded in old pickle
+checkpoints. To resume a pre-cleanup checkpoint use the original
+`panic_optimization` branch or its exact originating commit; do not assume
+renaming a checkpoint makes it compatible. Existing CSV outputs remain usable.
 
 ## Repository infrastructure
 

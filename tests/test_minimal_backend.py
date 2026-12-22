@@ -8,13 +8,13 @@ import pytest
 
 from tests.test_acceleration import assert_state_equal
 from tests.test_fragmentation import make_state
-from tools.acceleration.collision import CollisionModule as FastCollision
-from tools.acceleration.fragmentation import FragmentationModule as FastFragmentation
-from tools.collision.minimal import CollisionModule
-from tools.fragmentation.minimal import FragmentationModule
-from tools.test_tools import collision_config_opt, fragmentation_config_opt
-from tools.test_tools.collision_opt_2 import CollisionModule as ReferenceCollision
-from tools.test_tools.fragmentation_opt_3 import FragmentationModule as ReferenceFragmentation
+from tools.collision.full import CollisionModule as FastCollision
+from tools.fragmentation.full import FragmentationModule as FastFragmentation
+from tools.collision.collision import CollisionModule
+from tools.fragmentation.fragmentation import FragmentationModule
+from tools.reference.config import collision_config_opt, fragmentation_config_opt
+from tools.reference.collision_opt_2 import CollisionModule as ReferenceCollision
+from tools.reference.fragmentation_opt_3 import FragmentationModule as ReferenceFragmentation
 
 
 def settings(module, **overrides):

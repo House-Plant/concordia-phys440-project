@@ -113,10 +113,7 @@ def recover_cutoff(case, cache):
         check.update(cache_hit=True, cache=str(path), wall_s=perf_counter() - started)
         return initial, check
     directory = Path(case["path"])
-    with (
-        patch("tools.recorder.recorder.RecorderModule", _NoRecording),
-        patch("tools.acceleration.recorder.RecorderModule", _NoRecording),
-    ):
+    with patch("tools.recorder.recorder.RecorderModule", _NoRecording):
         sim = controller(
             str(directory / "core_config.py"),
             seed=metadata["seed"],

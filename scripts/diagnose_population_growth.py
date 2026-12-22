@@ -30,11 +30,12 @@ def total_mass(state):
 def build(output, seed):
     fragmentation = output / "fragmentation_config.py"
     fragmentation.write_text(
-        "from tools.fragmentation.config.default_config import *\n"
+        "from tools.reference.config.fragmentation_config import *\n"
         "print_summary_at_exit = False\n"
     )
     with patch("tools.recorder.recorder.RecorderModule", NullRecorder):
         return controller(
+            "src/tools/reference/config/core_config.py",
             seed=seed, overload_fragmentation_config_path=str(fragmentation)
         )
 

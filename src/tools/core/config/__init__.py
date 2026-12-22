@@ -1,1 +1,1 @@
-"""Location to put various versions of your config files"""
+"""Three public simulation modes and their shared physical configuration."""

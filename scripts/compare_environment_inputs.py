@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from tools.core.config import default_config as grid
+from tools.core.config import physical as grid
 from tools.core.controller import PROJECT_ROOT
 from tools.data_import import esa_interpreter, satcat_interpreter
 from tools.sourcesink.projections import LaunchProjection

@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 
 from tests.test_fragmentation import make_state
-from tools.acceleration.fragmentation import FragmentationModule as FastFragmentation
-from tools.fragmentation.fragmentation import FragmentationModule
-from tools.test_tools.fragmentation_opt_3 import (
+from tools.fragmentation.full import FragmentationModule as FastFragmentation
+from tools.reference.fragmentation import FragmentationModule
+from tools.reference.fragmentation_opt_3 import (
     FragmentationModule as DefaultFragmentation,
 )
 

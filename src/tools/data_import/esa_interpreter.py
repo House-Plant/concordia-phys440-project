@@ -12,7 +12,7 @@ import pandas as pd
 
 from tools.data_import import satcat_interpreter
 from tools.data_import.population_interpreter import integer_counts
-from tools.fragmentation.fragmentation import FragmentationModule
+from tools.reference.fragmentation import FragmentationModule
 
 PROFILE_PATH = Path(__file__).resolve().parents[3] / "data/raw/esa/leo_density_2026.csv"
 # MASTER-8, February 2026: 230 million 1--10 mm / 1.5 million 1--10 cm globally.

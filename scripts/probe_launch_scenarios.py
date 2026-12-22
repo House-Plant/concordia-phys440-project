@@ -26,10 +26,11 @@ def probe(scenario, output, wall_seconds, years, seed):
     )
     fragmentation = folder / "fragmentation_config.py"
     fragmentation.write_text(
-        "from tools.fragmentation.config.default_config import *\n"
+        "from tools.reference.config.fragmentation_config import *\n"
         "print_summary_at_exit = False\n"
     )
     simulation = controller(
+        "src/tools/reference/config/core_config.py",
         seed=seed,
         overload_recorder_config_path=str(recorder),
         overload_sourcesink_config_path=str(source),
