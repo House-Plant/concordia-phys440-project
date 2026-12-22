@@ -129,6 +129,40 @@ The current model alignment, citations and numerical limitations are in
 physical scenario and are retained with that provenance.
 
 
+
+### Three selectable global configurations
+
+Use these three explicit entry points in `src/tools/core/config/`:
+
+| Global config | Collision | Fragmentation | Output |
+| --- | --- | --- | --- |
+| `individual_config.py` | Grouped compiled SSA, no tau | Original pair loop, individual compiled clouds | `results/simulation_individual.csv` |
+| `tau_config.py` | Same, with guarded tau leaps when eligible | Exactly the same as individual | `results/simulation_tau.csv` |
+| `full_config.py` | Existing production SSA/tau | Existing compiled common-pair path, bulk responses, shell threading | `results/simulation_fast.csv` |
+
+Individual and tau have identical physical inputs, 62,500 s outer cap,
+inactive absolute event target, survivor reuse, and breakup sampler.
+Only the collision sampling dispatch differs (and the recorder filename).
+Keeping survivor reuse in both is intentional: otherwise the comparison
+would change the reservation policy as well as tau. The individual mode
+is a conditional sampling reference, not exact continuous orbital dynamics.
+For timestep convergence, vary the common cap independently. The older
+handmade default and exact_config remain available for original reservation
+policy tests. The historical opt_config is unchanged; full_config aliases it.
+The experimental minimal_config (tau plus bulk clouds with original pair loop)
+remains available for the earlier ablation work; it is not one of these three
+comparison modes. Existing report scripts still use their original production
+configurations, preserving reproducibility.
+
+```sh
+uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/individual_config.py --years 1
+uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/tau_config.py --years 1
+uv run --locked python scripts/benchmark_simulation.py --config src/tools/core/config/full_config.py --years 1
+```
+
+The benchmark script suppresses CSV by default; pass `--record PATH` to
+record benchmark data. Normal controller runs use the mode's output above.
+
 ### Original-module-first candidate
 
 The report-finalization branch includes an experimental backend copied from

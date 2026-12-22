@@ -214,3 +214,30 @@ pipeline wall time.
 The third benchmark run is [50941341453](https://github.com/House-Plant/concordia-phys440-project/actions/runs/50941341453).
 The regression job reports 18 tests passed. The matched-state and full-run
 timing acceptance checks are separate from those regressions.
+
+## Third measured screen and public comparison modes
+
+[Run 50941341453](https://github.com/House-Plant/concordia-phys440-project/actions/runs/50941341453)
+completed successfully, including 18 regression/state tests.
+The latest adaptive minimal candidate (tau plus bulk, original pair loop)
+achieved 56.0% of production throughput in the 50x stress screen and 39.6%
+at the matched year-150 state. The full-run single-seed timing was 91.85 s
+versus 82.25 s (89.5% throughput), but final debris inventories were 5.75
+billion versus 20.82 billion and no-launch collision totals were 46.59 million
+versus 426.51 million. These are not matched computational workloads or
+evidence of equivalent forecast accuracy. The production no-tau slowdown
+of 3.06x was measured over 100 steps at year 150, not an upper bound or a
+full-run no-tau timing.
+
+Three public configs now provide a nested numerical comparison:
+individual = grouped SSA and individual cloud sampling; tau = exactly
+individual plus guarded collision tau leaping; full = unchanged production.
+Individual and tau deliberately share the production timestep and
+surviving-target policy, so disabling tau does not simultaneously change
+the reservation policy. Both use exact-law compiled CDF sampling, serial
+original pair bookkeeping and vectorized atmospheric transport. Neither
+uses aggregate cloud responses. These remain split-stage histogram
+simulations; timestep refinement and independent ensembles are necessary
+for numerical-accuracy claims. The older default and exact_config preserve
+original full reservation for separate tests. The existing minimal_config
+is retained as an experimental tau-plus-bulk candidate, not a public tier.

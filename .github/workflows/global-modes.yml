@@ -1,0 +1,29 @@
+name: Global simulation modes
+
+on:
+  push:
+    branches: [report_finalization]
+    paths:
+      - '.github/workflows/global-modes.yml'
+      - 'src/tools/**'
+      - 'tests/test_global_modes.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: '0.11.19'
+          enable-cache: false
+      - run: uv python install
+      - run: uv sync --locked
+      - run: uv run --locked pytest -q tests/test_global_modes.py tests/test_minimal_backend.py tests/test_state_mass.py
