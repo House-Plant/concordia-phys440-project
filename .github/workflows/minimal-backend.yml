@@ -12,8 +12,12 @@ permissions:
 
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [regression, stress50, stress500, late150]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
         with:
@@ -25,19 +29,21 @@ jobs:
       - run: uv python install
       - run: uv sync --locked
       - name: Regression tests
-        run: uv run --locked pytest -q tests/test_minimal_backend.py
-      - name: Initial state ablation
+        if: matrix.case == 'regression'
+        run: uv run --locked pytest -q tests/test_minimal_backend.py tests/test_state_mass.py
+      - name: Matched state ablation
+        if: matrix.case != 'regression'
+        shell: bash
         run: |
-          uv run --locked python scripts/ablate_minimal_backend.py --steps 100 --seeds 42 --variants production original compiled_collision compiled_both tau_only minimal minimal_cdf --output results/benchmarks/minimal_initial.json
-      - name: Dense synthetic stress ablation
-        run: |
-          uv run --locked python scripts/ablate_minimal_backend.py --scale 50 --steps 100 --seeds 42 --variants production production_serial production_no_tau production_no_bulk tau_only minimal minimal_cdf --output results/benchmarks/minimal_stress.json
-      - name: Actual 50-year linear-growth state ablation
-        run: |
-          uv run --locked python scripts/ablate_minimal_backend.py --growth-years 50 --steps 100 --seeds 42 --variants production production_serial production_no_tau production_no_bulk tau_only minimal minimal_cdf --output results/benchmarks/minimal_growth50.json
+          case "${{ matrix.case }}" in
+            stress50) set -- --scale 50 --steps 500 --seeds 42 43 44 ;;
+            stress500) set -- --scale 500 --steps 100 --seeds 42 ;;
+            late150) set -- --growth-years 50 --nfl-years 100 --steps 100 --seeds 42 ;;
+          esac
+          uv run --locked python scripts/ablate_minimal_backend.py "$@" --variants production production_serial production_no_tau production_no_bulk minimal minimal_scalar minimal_scalar_cdf minimal_scalar_no_tau --output results/benchmarks/minimal_round2_${{ matrix.case }}.json
       - name: Print measurement files
-        if: always()
+        if: always() && matrix.case != 'regression'
         run: |
-          for f in results/benchmarks/minimal_*.json; do
+          for f in results/benchmarks/minimal_round2_*.json; do
             if [ -f "$f" ]; then cat "$f"; fi
           done
