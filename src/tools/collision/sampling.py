@@ -92,6 +92,18 @@ def sample_compiled_step(self, state, mode):
         consumed[:, 1:, :] = ~(
             (a[:, 1:, :] >= b) & (energy[:, 1:, :] < model.catastrophic_threshold)
         )
+    if mode == "hybrid" and getattr(self.config, "adaptive_hybrid", False):
+        # Each individual A/M pair rate is <= its entire length-group rate.
+        # If no inactive group could reach the minimum, no full-bin channel
+        # can leap. Grouped SSA then has the same conditional event law, with
+        # the same survivor policy but different draw order.
+        groups = np.column_stack((counts[:, :2], state.debris_counts.sum(axis=2)))
+        pairs = groups[:, :, None].astype(float) * groups[:, None, :]
+        diagonal = np.arange(groups.shape[1])
+        pairs[:, diagonal, diagonal] = groups.astype(float) * (groups - 1) / 2
+        upper = pairs[:, 1:, 1:] * self._group_coefficients[:, 1:, 1:] * state.dt
+        if not np.any(upper >= getattr(self.config, "bulk_minimum", 32)):
+            mode = "compiled"
     if mode == "hybrid":
         exposure = consumed.astype(float)
         # Krisko (2011), pp. 4--5: M = mp * v[km/s]**2 for cratering.

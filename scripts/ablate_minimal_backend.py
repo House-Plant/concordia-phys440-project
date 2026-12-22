@@ -34,7 +34,8 @@ VARIANTS = (
     "production", "production_serial", "production_no_tau", "production_no_bulk",
     "original", "compiled_collision", "compiled_both", "tau_only",
     "minimal", "minimal_cdf", "compiled_reuse", "minimal_scalar",
-    "minimal_scalar_cdf", "minimal_scalar_no_tau",
+    "minimal_scalar_cdf", "minimal_scalar_no_tau", "minimal_cached",
+    "minimal_adaptive", "minimal_cached_no_tau",
 )
 
 
@@ -70,20 +71,25 @@ def configure(sim, variant):
         c = OriginalCollision(settings(collision_config_opt))
         f = OriginalFragmentation(settings(fragmentation_config_opt))
     else:
-        tau = variant in ("tau_only", "minimal", "minimal_cdf", "minimal_scalar", "minimal_scalar_cdf")
+        tau = variant in (
+            "tau_only", "minimal", "minimal_cdf", "minimal_scalar",
+            "minimal_scalar_cdf", "minimal_cached", "minimal_adaptive",
+        )
         bulk = variant.startswith("minimal")
-        scalar = variant.startswith("minimal_scalar")
+        scalar = variant.startswith(("minimal_scalar", "minimal_cached", "minimal_adaptive"))
+        cached = variant.startswith(("minimal_cached", "minimal_adaptive"))
         c = CollisionModule(settings(
             sim.collision.config, sampling="hybrid" if tau else "compiled",
             reuse_surviving_targets=tau or bulk or variant == "compiled_reuse",
+            adaptive_hybrid=variant == "minimal_adaptive",
         ))
         if variant == "compiled_collision":
             f = OriginalFragmentation(settings(fragmentation_config_opt))
         else:
             f = FragmentationModule(settings(
                 sim.fragmentation.config, sampling="bulk" if bulk else "compiled",
-                cdf_tables=variant.endswith("_cdf"), parallel_shells=0,
-                scalar_bookkeeping=scalar,
+                cdf_tables=variant.endswith("_cdf") or cached, parallel_shells=0,
+                scalar_bookkeeping=scalar, cached_pairs=cached,
             ))
     set_module(sim, "collision", c)
     set_module(sim, "fragmentation", f)

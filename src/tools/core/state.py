@@ -145,10 +145,11 @@ class SimulationState:
             raise ValueError("Satellite physical-bin indices must be zero.")
         return int(self._satellite_population(population)[shell].sum())
 
-    def get_entity_mean_mass(self, entity: Entity) -> float:
-        """Scalar tracked mean mass; an empty population has zero mean mass."""
+    def get_entity_mean_mass(self, entity: Entity, count: int | None = None) -> float:
+        """Scalar tracked mean mass, optionally using an already-read count."""
         population, shell, length, area_mass = entity
-        count = self.get_entity_count(entity)
+        if count is None:
+            count = self.get_entity_count(entity)
         if not count:
             return 0.0
         masses = self._population_mass(population)

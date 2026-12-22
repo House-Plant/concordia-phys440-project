@@ -6,6 +6,7 @@ from tools.test_tools.collision_config_opt import *  # noqa: F403
 
 module_name = "tools.collision.minimal"
 sampling = "hybrid"
+adaptive_hybrid = True
 hybrid = True
 group_area_to_mass_bins = True
 # Numerical policy change vs the default's full-step participant reservation.

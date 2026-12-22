@@ -83,6 +83,7 @@ def test_bulk_uses_aggregate_only_for_eligible_pairs(monkeypatch):
 
     def grid(model, state):
         model._lengths = np.array([cap])
+        model._parent_index = {cap: 0}
         model._responses = (None, None, None, -1408, 64)
 
     def aggregate(events, mass, parent, *args):
@@ -126,3 +127,39 @@ def test_scalar_bookkeeping_keeps_original_pair_results(mode, cdf):
     for key in reference.last_step:
         if key != "fragmentation_time_s":
             np.testing.assert_equal(reference.last_step[key], candidate.last_step[key])
+
+
+def test_reuse_pair_counts_keeps_seeded_fragmentation_results():
+    original = make_state(seed=77)
+    original.debris_counts[1, 0, 4] = 2000
+    original.debris_total_mass_kg[:] = original.debris_counts * original.debris_mass_kg
+    original.collisions_this_step = {
+        (("active", 1, 0, 0), ("debris", 1, 0, 4)): 9,
+        (("debris", 1, 0, 4), ("debris", 1, 0, 4)): 20,
+        (("derelict", 1, 0, 0), ("debris", 1, 0, 4)): 12,
+        (("active", 1, 0, 0), ("derelict", 1, 0, 0)): 2,
+    }
+    other = copy.deepcopy(original)
+    a = FragmentationModule(settings(fragmentation_config_opt, sampling="compiled", cdf_tables=True, scalar_bookkeeping=True, cached_pairs=False))
+    b = FragmentationModule(settings(fragmentation_config_opt, sampling="compiled", cdf_tables=True, scalar_bookkeeping=True, cached_pairs=True))
+    a.step(original)
+    b.step(other)
+    assert_state_equal(original, other)
+    for key in a.last_step:
+        if key != "fragmentation_time_s":
+            np.testing.assert_equal(a.last_step[key], b.last_step[key])
+
+
+def test_low_rate_adaptive_hybrid_is_grouped_ssa():
+    first = make_state(seed=51)
+    first.dt = 62_500
+    second = copy.deepcopy(first)
+    for state in (first, second):
+        state.fragmentationModule = ReferenceFragmentation({})
+    common = dict(reuse_surviving_targets=True, bulk_minimum=32)
+    a = CollisionModule(settings(collision_config_opt, sampling="compiled", **common))
+    b = CollisionModule(settings(collision_config_opt, sampling="hybrid", adaptive_hybrid=True, **common))
+    a.step(first)
+    b.step(second)
+    assert first.collisions_this_step == second.collisions_this_step
+    assert getattr(b, "bulk_events", 0) == 0

@@ -131,3 +131,42 @@ compiled collision variants allowed surviving-target reuse, so their
 speed comparisons are not pure same-policy ablations. The revised
 compiled-only variants reserve both objects until reuse is separately
 enabled. The recorded first-screen numbers are not overwritten.
+
+## Second measured screen
+
+[Run 50940144721](https://github.com/House-Plant/concordia-phys440-project/actions/runs/50940144721),
+commit `ddadd02f8f5b01f3038e0f98a5d32b3f4700df57`. Sixteen tests passed.
+The 50x workload uses 500 timesteps and three seeds; 500x and actual late
+snapshots use 100 timesteps and one seed. Relative throughput:
+
+| Variant | 50x synthetic | 500x synthetic | Actual year 150 |
+| --- | ---: | ---: | ---: |
+| Production | 100% | 100% | 100% |
+| Production, serial | 103% | 121% | 115% |
+| Production, no tau | 115% | 83% | 33% |
+| Production, no bulk clouds | 99% | 87% | 17% |
+| Minimal, no scalar operations | 27% | 30% | 21% |
+| Minimal + scalar state | 47% | 46% | 35% |
+| Minimal + scalar state + CDF | 48% | 52% | 38% |
+
+Actual year-150 state: 20,815,713,842 initial debris; 4,533,747 scheduled
+collisions over 100 steps, 4,474,295 leaped, 4,359,960 bulk breakups.
+Removing tau increases collision time from 0.0577 s to 0.4535 s and
+total runtime from 0.1925 s to 0.5885 s. Removing bulk clouds increases
+fragmentation time from 0.1067 s to 1.0528 s and total runtime to 1.1443 s.
+These are decisive reasons to retain both methods for the actual report
+scenario. CDF and scalar state operations preserve the original pair
+loop; the candidate with CDF matches the serial production trajectory
+in these three matched-state tests to the reported integer inventories.
+This does not yet establish full-run equivalence.
+
+The second candidate still fails the half-speed requirement on year 150.
+The next small change reuses participant counts within each pair rather
+than retrieving them three times; caches static cap data and parent
+index; and avoids allocating an expected-count vector for bulk clouds.
+The physics and order of pair processing are unchanged. A cheap
+length-group upper-bound check selects grouped SSA when no full A/M
+channel can reach the leap threshold (same conditional event law,
+different RNG draw order). This specifically targets the non-leaping
+overhead seen at initialization and the 50x stress state.
+Raw measurements: `minimal_backend_measurements_round2.json`.

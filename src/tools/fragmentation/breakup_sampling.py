@@ -28,6 +28,7 @@ def _response_grid(model, state):
             while top > 0 and state.length_edges_m[top] >= length:
                 top -= 1
         tops.append(top)
+    model._parent_index = {float(length): i for i, length in enumerate(model._lengths)}
     model._pair_weights = np.asarray(weights)
     model._tops = np.asarray(tops, dtype=np.int64)
     model._responses = prepare_responses(
@@ -45,28 +46,29 @@ def sample_fast_breakups(model, state, reference_mass, mass_budget, events,
     if mode not in ("compiled", "bulk"):
         raise ValueError(f"Unknown breakup sampling mode: {mode}")
     # Factor the unchanged power law: N(M,L) = M**exponent * N(1,L).
-    if not hasattr(model, "_unit_weights"):
-        model._unit_weights = {}
-    if power_law_cap not in model._unit_weights:
-        model._unit_weights[power_law_cap] = model.expected_fragments_per_length_bin(
+    if not hasattr(model, "_cap_cache"):
+        model._cap_cache = {}
+    key = (power_law_cap, large_fragment_cap)
+    if key not in model._cap_cache:
+        weights = model.expected_fragments_per_length_bin(
             state.length_edges_m, 1.0, power_law_cap
         )
-    weights = model._unit_weights[power_law_cap]
-    expected = weights * reference_mass**model.mass_exponent
-    top = len(state.length_edges_m) - 2
-    if large_fragment_cap is not None:
-        while top > 0 and state.length_edges_m[top] >= large_fragment_cap:
-            top -= 1
+        top = len(state.length_edges_m) - 2
+        if large_fragment_cap is not None:
+            while top > 0 and state.length_edges_m[top] >= large_fragment_cap:
+                top -= 1
+        model._cap_cache[key] = (weights, top, bool(weights.sum() > 0))
+    weights, top, has_fragments = model._cap_cache[key]
     # Same eligibility as the production kernel, with an exclusive upper
     # bound to avoid indexing beyond the final interpolation node.
     if (mode == "bulk" and allow_bulk and model.enforce_mass_conservation
         and model.clip_area_to_mass_to_edges and events >= getattr(model.config, "bulk_minimum", 128)
         and 2**-22 < reference_mass < getattr(model.config, "bulk_mass_limit_kg", 10.0)
         and abs(mass_budget - reference_mass) < 1e-12 * reference_mass
-        and expected.sum() > 0):
+        and has_fragments):
         if not hasattr(model, "_responses"):
             _response_grid(model, state)
-        parent = 0 if large_fragment_cap is None else int(np.flatnonzero(model._lengths == large_fragment_cap)[0])
+        parent = 0 if large_fragment_cap is None else model._parent_index[float(large_fragment_cap)]
         means, factors, caps, lower, resolution = model._responses
         aggregate = aggregate_response(events, reference_mass, parent,
                                        means, factors, caps, lower, resolution, rng)
@@ -76,6 +78,8 @@ def sample_fast_breakups(model, state, reference_mass, mass_budget, events,
         # Largest individual breakup is undefined for aggregated clouds.
         return aggregate[:-2].reshape(state.debris_mass_kg.shape)
 
+    # Only individual events need an expected fragment-count vector.
+    expected = weights * reference_mass**model.mass_exponent
     if not hasattr(model, "_sample_tables"):
         model._sample_tables = {}
         model._order = np.column_stack(

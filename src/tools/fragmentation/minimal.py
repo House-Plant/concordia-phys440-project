@@ -95,6 +95,7 @@ class FragmentationModule:
     def __init__(self, module_config):
         self.config = module_config
         self.scalar_bookkeeping = getattr(module_config, "scalar_bookkeeping", False)
+        self.cached_pairs = getattr(module_config, "cached_pairs", False)
 
         # Merge the user config on top of the defaults
         self.settings = self.load_settings(module_config)
@@ -215,15 +216,25 @@ class FragmentationModule:
             raise ValueError("Colliding entities must be in the same shell.")
 
         # Begin: Added this to skip empty populations before reading tracked masses
-        if self.possible_events(state, first, second, 1, False) == 0:
+        if self.cached_pairs:
+            first_count = state.get_entity_count(first)
+            second_count = state.get_entity_count(second)
+            available = self.limit_events(first_count, second_count, first == second, 1, False)
+        else:
+            available = self.possible_events(state, first, second, 1, False)
+        if available == 0:
             summary["collisions"] += number_of_events
             summary["skipped_events"] += number_of_events
             return
         # End change
 
         # Masses of both objects and the relative speed in this shell
-        mass_first = self.entity_mass(state, first)
-        mass_second = self.entity_mass(state, second)
+        if self.cached_pairs:
+            mass_first = state.get_entity_mean_mass(first, first_count)
+            mass_second = state.get_entity_mean_mass(second, second_count)
+        else:
+            mass_first = self.entity_mass(state, first)
+            mass_second = self.entity_mass(state, second)
         speed = float(state.relative_speed_m_s[shell])
 
         # The heavier object is the target, the lighter one is the projectile
@@ -243,9 +254,17 @@ class FragmentationModule:
         catastrophic = specific_energy >= self.catastrophic_threshold
 
         # Earlier pairs this step may already have destroyed some of these objects
-        events = self.possible_events(
-            state, target, projectile, number_of_events, catastrophic
-        )
+        if self.cached_pairs:
+            target_count, projectile_count = (
+                (first_count, second_count) if target == first else (second_count, first_count)
+            )
+            events = self.limit_events(
+                target_count, projectile_count, target == projectile, number_of_events, catastrophic
+            )
+        else:
+            events = self.possible_events(
+                state, target, projectile, number_of_events, catastrophic
+            )
         summary["collisions"] += number_of_events
         summary["skipped_events"] += number_of_events - events
         if events == 0:
@@ -872,7 +891,14 @@ class FragmentationModule:
             target_count = int(counts[0])
             projectile_count = int(counts[1])
 
-        if target == projectile:
+        return self.limit_events(
+            target_count, projectile_count, target == projectile, number_of_events, catastrophic
+        )
+
+    @staticmethod
+    def limit_events(target_count, projectile_count, same_class, number_of_events, catastrophic):
+        """Original availability rule; counts may be reused within this pair."""
+        if same_class:
             # Both objects come from the same class
             if catastrophic:
                 possible = target_count // 2
@@ -952,9 +978,8 @@ class FragmentationModule:
             state.add_entities(additions)
 
     def pair_type(self, first, second):
-        names = [first[0], second[0]]
-        names.sort(key=Population_Order.get)
-        return names[0] + "-" + names[1]
+        a, b = first[0], second[0]
+        return a + "-" + b if Population_Order[a] <= Population_Order[b] else b + "-" + a
 
     # Begin: Replaced with this to use each population pool's tracked mean mass
     def entity_mass(self, state, entity):

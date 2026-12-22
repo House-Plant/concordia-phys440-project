@@ -7,8 +7,9 @@ from tools.test_tools.fragmentation_config_opt import *  # noqa: F403
 
 module_name = "tools.fragmentation.minimal"
 sampling = "bulk"
-cdf_tables = False
+cdf_tables = True
 scalar_bookkeeping = True  # Same state operations without temporary arrays.
+cached_pairs = True  # Reuse counts within the original pair handler.
 hybrid = True
 parallel_shells = 0  # Original serial pair loop.
 # Computational controls chosen in this project, not NASA physical thresholds.
