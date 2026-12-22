@@ -15,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [regression, stress50, stress500, late150]
+        case: [regression, stress50, late150, full150]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
         with:
@@ -32,18 +32,21 @@ jobs:
         if: matrix.case == 'regression'
         run: uv run --locked pytest -q tests/test_minimal_backend.py tests/test_state_mass.py
       - name: Matched state ablation
-        if: matrix.case != 'regression'
+        if: matrix.case == 'stress50' || matrix.case == 'late150'
         shell: bash
         run: |
           case "${{ matrix.case }}" in
             stress50) set -- --scale 50 --steps 500 --seeds 42 43 44 ;;
-            stress500) set -- --scale 500 --steps 100 --seeds 42 ;;
             late150) set -- --growth-years 50 --nfl-years 100 --steps 100 --seeds 42 ;;
           esac
-          uv run --locked python scripts/ablate_minimal_backend.py "$@" --variants production production_serial production_no_tau production_no_bulk minimal minimal_scalar minimal_scalar_cdf minimal_scalar_no_tau --output results/benchmarks/minimal_round2_${{ matrix.case }}.json
+          uv run --locked python scripts/ablate_minimal_backend.py "$@" --variants production minimal_scalar_cdf minimal_cached minimal_adaptive minimal_cached_no_tau --output results/benchmarks/minimal_round3_${{ matrix.case }}.json
+      - name: Full 50+100 year end-to-end benchmark
+        if: matrix.case == 'full150'
+        run: |
+          uv run --locked python scripts/ablate_minimal_backend.py --full-run --growth-years 50 --nfl-years 100 --seeds 42 --variants production minimal_adaptive --output results/benchmarks/minimal_round3_full150.json
       - name: Print measurement files
         if: always() && matrix.case != 'regression'
         run: |
-          for f in results/benchmarks/minimal_round2_*.json; do
+          for f in results/benchmarks/minimal_round3_*.json; do
             if [ -f "$f" ]; then cat "$f"; fi
           done

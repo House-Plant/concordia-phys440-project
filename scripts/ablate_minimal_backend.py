@@ -148,9 +148,50 @@ def trial(snapshot, variant, seed, steps, dt, max_wall):
         shutdown(sim)
 
 
+def full_trial(variant, seed, growth_years, nfl_years):
+    """End-to-end scenario, retaining controller dt, exact launch cutoff and PMD."""
+    sim = build(seed)
+    configure(sim, variant)
+    sim.module_swap(overload_sourcesink_config_path="src/tools/sourcesink/config/linear_config.py")
+    try:
+        initial = detached(sim.state)
+        begin = perf_counter()
+        sim.step_debug()
+        warm_seconds = perf_counter() - begin
+        attach(sim, initial, seed)
+        sim.collision_history.clear()
+        sim.collision_counts_in_window[:] = 0
+        sim.last_recorded_time = sim.state.time
+        sim.collision.bulk_events = 0
+        sim.fragmentation.totals = None
+        phases = []
+        total = Counter()
+        start = perf_counter()
+        for name, end in (("growth", growth_years), ("no_launch", growth_years + nfl_years)):
+            if name == "no_launch":
+                sim.module_swap(overload_sourcesink_config_path="src/tools/sourcesink/config/none_config.py")
+            phase_start = perf_counter()
+            count = events = 0
+            while sim.state.time < end * YEAR:
+                total.update(sim.step_debug(time_remaining=end * YEAR - sim.state.time))
+                count += 1
+                events += sum(sim.state.collisions_this_step.values())
+            row = dict(phase=name, seconds=perf_counter() - phase_start,
+                       steps=count, collisions=events, **summary(sim),
+                       debris_by_length=sim.state.debris_counts.sum(axis=(0, 2)).tolist())
+            phases.append(row)
+            print(json.dumps(row), flush=True)
+        return dict(variant=variant, seed=seed, seconds=perf_counter() - start,
+                    warm_seconds=warm_seconds, phases=phases,
+                    modules_seconds=dict(total))
+    finally:
+        shutdown(sim)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--full-run", action="store_true")
     parser.add_argument("--growth-years", type=float, default=0.0)
     parser.add_argument("--nfl-years", type=float, default=0.0)
     parser.add_argument("--scale", type=int, default=1,
@@ -168,6 +209,24 @@ def main():
         parser.error("choose checkpoint or generated growth state")
     if args.output.exists():
         parser.error("output already exists; choose a new path")
+    if args.full_run:
+        if args.checkpoint or args.scale != 1 or args.growth_years <= 0 or args.nfl_years <= 0:
+            parser.error("full run requires positive growth/nfl years and unscaled initial state")
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        results = dict(growth_years=args.growth_years, nfl_years=args.nfl_years, trials=[])
+        for variant in args.variants:
+            for seed in args.seeds:
+                print(f"Full run {variant} seed {seed}", flush=True)
+                row = full_trial(variant, seed, args.growth_years, args.nfl_years)
+                results["trials"].append(row)
+                args.output.write_text(json.dumps(results, indent=2))
+                print(json.dumps(row), flush=True)
+        timings = {v: median(r["seconds"] for r in results["trials"] if r["variant"] == v)
+                   for v in args.variants}
+        results["relative_throughput"] = {v: timings["production"] / t for v, t in timings.items()} if "production" in timings else {}
+        args.output.write_text(json.dumps(results, indent=2))
+        print(json.dumps(results["relative_throughput"]), flush=True)
+        return
     if args.checkpoint:
         with args.checkpoint.open("rb") as file:
             snapshot = detached(pickle.load(file).state)
