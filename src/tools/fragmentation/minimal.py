@@ -94,6 +94,7 @@ class FragmentationModule:
 
     def __init__(self, module_config):
         self.config = module_config
+        self.scalar_bookkeeping = getattr(module_config, "scalar_bookkeeping", False)
 
         # Merge the user config on top of the defaults
         self.settings = self.load_settings(module_config)
@@ -863,9 +864,13 @@ class FragmentationModule:
     ):
         """How many of the sampled events can happen with the objects that are still available."""
 
-        counts = state.get_entity_counts([target, projectile])
-        target_count = int(counts[0])
-        projectile_count = int(counts[1])
+        if self.scalar_bookkeeping:
+            target_count = state.get_entity_count(target)
+            projectile_count = state.get_entity_count(projectile)
+        else:
+            counts = state.get_entity_counts([target, projectile])
+            target_count = int(counts[0])
+            projectile_count = int(counts[1])
 
         if target == projectile:
             # Both objects come from the same class
@@ -916,7 +921,10 @@ class FragmentationModule:
         if number <= 0:
             return 0.0
         if entity[0] == "debris":
-            removed_mass = state.remove_entities([(entity, number)])[0]
+            if self.scalar_bookkeeping:
+                removed_mass = state.remove_debris_cell(entity, number)
+            else:
+                removed_mass = state.remove_entities([(entity, number)])[0]
         else:
             removed_mass = state.remove_satelites(
                 [(entity, number)], random_generator=rng
@@ -928,6 +936,9 @@ class FragmentationModule:
 
     def add_debris_to_state(self, state, new_debris):
         """Add the [S, L, Q] array of new debris to the state in one call."""
+        if self.scalar_bookkeeping:
+            state.add_debris_histogram(new_debris)
+            return
         additions = []
         for index in np.argwhere(new_debris > 0):
             shell = int(index[0])
@@ -947,6 +958,8 @@ class FragmentationModule:
 
     # Begin: Replaced with this to use each population pool's tracked mean mass
     def entity_mass(self, state, entity):
+        if self.scalar_bookkeeping:
+            return state.get_entity_mean_mass(entity)
         return float(state.get_entity_mean_mass_kg([entity])[0])
 
     # End change

@@ -8,6 +8,7 @@ from tools.test_tools.fragmentation_config_opt import *  # noqa: F403
 module_name = "tools.fragmentation.minimal"
 sampling = "bulk"
 cdf_tables = False
+scalar_bookkeeping = True  # Same state operations without temporary arrays.
 hybrid = True
 parallel_shells = 0  # Original serial pair loop.
 # Computational controls chosen in this project, not NASA physical thresholds.

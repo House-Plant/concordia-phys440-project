@@ -78,6 +78,14 @@ def sample_fast_breakups(model, state, reference_mass, mass_budget, events,
 
     if not hasattr(model, "_sample_tables"):
         model._sample_tables = {}
+        model._order = np.column_stack(
+            (model.heaviest_length_bin, model.heaviest_area_to_mass_bin)
+        )
+        model._empty_tables = (
+            np.empty((0, 0, 0)),
+            np.zeros((1, len(weights) - 1), dtype=np.int64),
+            np.zeros((len(weights), state.debris_mass_kg.shape[1] - 1), dtype=np.int64),
+        )
     if getattr(model.config, "cdf_tables", False):
         if power_law_cap not in model._sample_tables:
             model._sample_tables[power_law_cap] = prepare(
@@ -86,10 +94,8 @@ def sample_fast_breakups(model, state, reference_mass, mass_budget, events,
         cdfs, length_ids, area_ids = model._sample_tables[power_law_cap]
     else:
         # The kernel falls back to ordinary conditional binomial draws.
-        cdfs = np.empty((0, 0, 0))
-        length_ids = np.zeros((1, len(weights) - 1), dtype=np.int64)
-        area_ids = np.zeros((len(weights), state.debris_mass_kg.shape[1] - 1), dtype=np.int64)
-    order = np.column_stack((model.heaviest_length_bin, model.heaviest_area_to_mass_bin))
+        cdfs, length_ids, area_ids = model._empty_tables
+    order = model._order
     clouds, largest, removed, added = breakups(
         expected, model.area_to_mass_probabilities, model.area_to_mass_cumulative,
         state.debris_mass_kg, order, events, mass_budget, top,

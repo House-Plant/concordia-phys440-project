@@ -136,6 +136,45 @@ class SimulationState:
     # Getters do not modify state or use random streams.
     # Invalid entity types and negative or out-of-range indices will throw errors.
 
+    def get_entity_count(self, entity: Entity) -> int:
+        """Scalar equivalent of get_entity_counts, without a temporary array."""
+        population, shell, length, area_mass = entity
+        if population == "debris":
+            return int(self.debris_counts[shell, length, area_mass])
+        if length != 0 or area_mass != 0:
+            raise ValueError("Satellite physical-bin indices must be zero.")
+        return int(self._satellite_population(population)[shell].sum())
+
+    def get_entity_mean_mass(self, entity: Entity) -> float:
+        """Scalar tracked mean mass; an empty population has zero mean mass."""
+        population, shell, length, area_mass = entity
+        count = self.get_entity_count(entity)
+        if not count:
+            return 0.0
+        masses = self._population_mass(population)
+        mass = masses[shell, length, area_mass] if population == "debris" else masses[shell].sum()
+        return float(mass / count)
+
+    def remove_debris_cell(self, entity: Entity, number: int) -> float:
+        """Remove a known debris batch, moving its proportional tracked mass."""
+        if entity[0] != "debris":
+            raise ValueError("Expected debris entity.")
+        index = entity[1:]
+        available = self.debris_counts[index]
+        if number < 0 or number > available:
+            raise ValueError("Invalid debris removal.")
+        mass = float(self.debris_total_mass_kg[index] * (number / available)) if available else 0.0
+        self.debris_counts[index] -= number
+        self.debris_total_mass_kg[index] -= mass
+        return mass
+
+    def add_debris_histogram(self, counts: np.ndarray) -> None:
+        """Add nonnegative integer counts at the reference mass of each cell."""
+        if counts.shape != self.debris_counts.shape or not np.issubdtype(counts.dtype, np.integer) or np.any(counts < 0):
+            raise ValueError("Invalid debris additions histogram.")
+        self.debris_counts += counts
+        self.debris_total_mass_kg += counts * self.debris_mass_kg
+
     def get_entity_counts(self, entities: Sequence[Entity]):
         """
         Code to get number of entities of given types

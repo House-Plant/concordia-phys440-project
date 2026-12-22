@@ -88,3 +88,46 @@ uncertainty. Do not make the candidate the production default until this gate
 is satisfied on representative report states. This commit contains the
 implementation and runnable test/ablation harness; no measured new timings
 or passing test status are claimed here.
+
+## First measured screen (2026-12-21, GitHub Actions Linux)
+
+[Run 50939362926](https://github.com/House-Plant/concordia-phys440-project/actions/runs/50939362926),
+commit `e0fd3fe52637ce8360320c8c66325a4e1f97f5fa`. All six new tests
+passed. Each timing covered 100 fixed 62,500-second steps, seed 42,
+with a disposable warm-up step and no CSV output.
+
+| Variant | Initial | Synthetic 50x debris | Actual linear-growth year 50 |
+| --- | ---: | ---: | ---: |
+| Production | 100% | 100% | 100% |
+| Compiled collision only | 162% | — | — |
+| Compiled collision and cloud sampling | 175% | — | — |
+| Tau plus compiled individual cloud sampling | 107% | 29% | 77% |
+| Minimal, bulk enabled | 106% | 28% | 72% |
+| Minimal with individual CDF tables | 107% | 31% | 81% |
+| Production without tau | — | 115% | 124% |
+| Production without bulk clouds | — | 97% | 100% |
+| Production without threading | — | 100% | 105% |
+
+No bulk collision or breakup batches activated in any of these snapshots.
+Thus these data do not establish that tau leaping or bulk clouds are unnecessary
+in a developed cascade. The 50x synthetic state had 2.60 billion initial
+debris, but only about 26,000 total collisions over the 100 steps. The
+minimal candidate failed the 50% throughput target there. The measured
+bottleneck was fragmentation (0.402 s vs production 0.076 s); collision
+timing differed by only 0.003 s. CDFs did not repair the overhead.
+
+Next addition: scalar state accessors and proportional single-cell
+debris removal, plus vectorized histogram addition, are kept inside
+SimulationState. The original pair loop and its classification, mass and
+disabling rules remain unchanged. Repeated small allocation of sampling
+buffers is removed. Both changes retain the original physics and are
+tested against the candidate's previous code with identical draws.
+
+The benchmark now includes a distinct reservation policy comparison,
+explicit no-launch continuation to the actual year-150 state, and
+size-resolved end counts. First-screen results are preserved in
+`minimal_backend_measurements_round1.json`. The original first-screen
+compiled collision variants allowed surviving-target reuse, so their
+speed comparisons are not pure same-policy ablations. The revised
+compiled-only variants reserve both objects until reuse is separately
+enabled. The recorded first-screen numbers are not overwritten.

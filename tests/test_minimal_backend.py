@@ -104,3 +104,25 @@ def test_bulk_uses_aggregate_only_for_eligible_pairs(monkeypatch):
         state, 0.001, 0.001, 128, cap, cap, state.rng("fragmentation"), tally, allow_bulk=False,
     )
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("mode,cdf", [("python", False), ("compiled", False), ("compiled", True)])
+def test_scalar_bookkeeping_keeps_original_pair_results(mode, cdf):
+    original = make_state(seed=77)
+    original.debris_counts[1, 0, 4] = 2000
+    original.debris_total_mass_kg[:] = original.debris_counts * original.debris_mass_kg
+    original.collisions_this_step = {
+        (("active", 1, 0, 0), ("debris", 1, 0, 4)): 9,
+        (("debris", 1, 0, 4), ("debris", 1, 0, 4)): 20,
+        (("derelict", 1, 0, 0), ("debris", 1, 0, 4)): 12,
+        (("active", 1, 0, 0), ("derelict", 1, 0, 0)): 2,
+    }
+    other = copy.deepcopy(original)
+    reference = FragmentationModule(settings(fragmentation_config_opt, sampling=mode, cdf_tables=cdf, scalar_bookkeeping=False))
+    candidate = FragmentationModule(settings(fragmentation_config_opt, sampling=mode, cdf_tables=cdf, scalar_bookkeeping=True))
+    reference.step(original)
+    candidate.step(other)
+    assert_state_equal(original, other)
+    for key in reference.last_step:
+        if key != "fragmentation_time_s":
+            np.testing.assert_equal(reference.last_step[key], candidate.last_step[key])

@@ -33,7 +33,8 @@ FIELDS = {
 VARIANTS = (
     "production", "production_serial", "production_no_tau", "production_no_bulk",
     "original", "compiled_collision", "compiled_both", "tau_only",
-    "minimal", "minimal_cdf",
+    "minimal", "minimal_cdf", "compiled_reuse", "minimal_scalar",
+    "minimal_scalar_cdf", "minimal_scalar_no_tau",
 )
 
 
@@ -69,18 +70,20 @@ def configure(sim, variant):
         c = OriginalCollision(settings(collision_config_opt))
         f = OriginalFragmentation(settings(fragmentation_config_opt))
     else:
-        tau = variant in ("tau_only", "minimal", "minimal_cdf")
-        bulk = variant in ("minimal", "minimal_cdf")
+        tau = variant in ("tau_only", "minimal", "minimal_cdf", "minimal_scalar", "minimal_scalar_cdf")
+        bulk = variant.startswith("minimal")
+        scalar = variant.startswith("minimal_scalar")
         c = CollisionModule(settings(
             sim.collision.config, sampling="hybrid" if tau else "compiled",
-            reuse_surviving_targets=True,
+            reuse_surviving_targets=tau or bulk or variant == "compiled_reuse",
         ))
         if variant == "compiled_collision":
             f = OriginalFragmentation(settings(fragmentation_config_opt))
         else:
             f = FragmentationModule(settings(
                 sim.fragmentation.config, sampling="bulk" if bulk else "compiled",
-                cdf_tables=variant == "minimal_cdf", parallel_shells=0,
+                cdf_tables=variant.endswith("_cdf"), parallel_shells=0,
+                scalar_bookkeeping=scalar,
             ))
     set_module(sim, "collision", c)
     set_module(sim, "fragmentation", f)
@@ -130,7 +133,11 @@ def trial(snapshot, variant, seed, steps, dt, max_wall):
         elapsed = perf_counter() - start
         return dict(variant=variant, seed=seed, steps=done,
                     seconds=elapsed, warm_seconds=warm_seconds, collisions=events,
-                    modules_seconds=dict(total), **summary(sim))
+                    modules_seconds=dict(total), **summary(sim),
+                    debris_by_length=sim.state.debris_counts.sum(axis=(0, 2)).tolist(),
+                    skipped_events=int(sim.fragmentation.totals["skipped_events"]),
+                    fragments_created=int(sim.fragmentation.totals["fragments_added"]),
+                    catastrophic_events=int(sim.fragmentation.totals["catastrophic_events"]))
     finally:
         shutdown(sim)
 
@@ -139,6 +146,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--growth-years", type=float, default=0.0)
+    parser.add_argument("--nfl-years", type=float, default=0.0)
     parser.add_argument("--scale", type=int, default=1,
                         help="Synthetic multiplier for initial debris; not a physical scenario")
     parser.add_argument("--steps", type=int, default=100)
@@ -150,8 +158,10 @@ def main():
     args = parser.parse_args()
     if args.steps <= 0 or args.dt <= 0 or args.scale <= 0:
         parser.error("steps, dt and scale must be positive")
-    if args.checkpoint and args.growth_years:
+    if args.checkpoint and (args.growth_years or args.nfl_years):
         parser.error("choose checkpoint or generated growth state")
+    if args.output.exists():
+        parser.error("output already exists; choose a new path")
     if args.checkpoint:
         with args.checkpoint.open("rb") as file:
             snapshot = detached(pickle.load(file).state)
@@ -161,6 +171,9 @@ def main():
             if args.growth_years:
                 sim.module_swap(overload_sourcesink_config_path="src/tools/sourcesink/config/linear_config.py")
                 sim.run(args.growth_years * YEAR)
+            if args.nfl_years:
+                sim.module_swap(overload_sourcesink_config_path="src/tools/sourcesink/config/none_config.py")
+                sim.run((args.growth_years + args.nfl_years) * YEAR)
             snapshot = detached(sim.state)
         finally:
             shutdown(sim)
@@ -168,7 +181,8 @@ def main():
     snapshot.debris_total_mass_kg *= args.scale
     args.output.parent.mkdir(parents=True, exist_ok=True)
     data = dict(
-        growth_years=args.growth_years, snapshot_year=snapshot.time / YEAR,
+        growth_years=args.growth_years, nfl_years=args.nfl_years,
+        snapshot_year=snapshot.time / YEAR,
         scale=args.scale, dt=args.dt, requested_steps=args.steps,
         initial_debris=int(snapshot.debris_counts.sum()), trials=[],
     )
