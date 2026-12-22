@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.integrate import quad
 
-from tools.core.config import default_config as grid
+from tools.core.config import physical as grid
 from tools.core.controller import PROJECT_ROOT
 from tools.sourcesink.projections import LaunchProjection, historical_launch_rates
 from tools.sourcesink.sourcesink import SourceSinkModule
