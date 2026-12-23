@@ -1,1 +1,1 @@
-"""Three public simulation modes and their shared physical configuration."""
+"""Physical inputs and integration settings for the simulation."""

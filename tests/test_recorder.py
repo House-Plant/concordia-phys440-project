@@ -7,13 +7,12 @@ import numpy as np
 import pytest
 
 from tests.test_fragmentation import make_state
-from tools.recorder.recorder import RecorderModule as FastRecorder
 from tools.core.controller import controller
 from tools.recorder.config.default_config import record_interval_seconds
 from tools.recorder.recorder import RecorderModule
 
 
-@pytest.fixture(params=[RecorderModule, FastRecorder])
+@pytest.fixture(params=[RecorderModule])
 def recorder_class(request):
     return request.param
 

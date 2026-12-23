@@ -26,5 +26,9 @@ jobs:
         run: uv python install
       - name: Install locked environment
         run: uv sync --locked
-      - name: Lock consistency, Ruff, and offline tests
-        run: uv run --locked python maintenance/run_checks.py
+      - name: Lint
+        run: uv run --locked ruff check src tests
+      - name: Format
+        run: uv run --locked ruff format --check src tests
+      - name: Functional tests
+        run: uv run --locked pytest -q

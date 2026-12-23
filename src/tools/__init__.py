@@ -1,1 +1,1 @@
-"""Scientific models and analysis for the project."""
+"""Stochastic orbital-debris population simulation."""

@@ -17,11 +17,8 @@ altitude and logarithmic density axes; they are not fitted Gaussian profiles.
 The available decimal places describe extraction precision, not measurement
 accuracy. This is a transcription of a published figure, not a MASTER export.
 
-Reproduce from the downloaded, versioned PDF:
-
-```sh
-uv run --no-project --with pymupdf python scripts/extract_esa_profiles.py /path/to/report.pdf
-```
+The extraction script is retained on the `report_finalization` branch. This
+minimal branch includes the resulting input CSV and its provenance only.
 
 The default interpreter subtracts the **all-object** above-10-cm density from
 the **all-object** above-1-cm density before integrating over shell volumes.
@@ -62,5 +59,5 @@ Coverage limits:
   reconstructed MASTER population at the simulation reference date.
 
 For a future full population export, see `population_interpreter.py` and
-`initial_debris_population_path` in the experiment notes. A real joint export
+the optional `initial_debris_population_path` core configuration setting. A real joint export
 can replace the entire debris initialization without changing physics modules.

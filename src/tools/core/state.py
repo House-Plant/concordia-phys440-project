@@ -153,7 +153,11 @@ class SimulationState:
         if not count:
             return 0.0
         masses = self._population_mass(population)
-        mass = masses[shell, length, area_mass] if population == "debris" else masses[shell].sum()
+        mass = (
+            masses[shell, length, area_mass]
+            if population == "debris"
+            else masses[shell].sum()
+        )
         return float(mass / count)
 
     def remove_debris_cell(self, entity: Entity, number: int) -> float:
@@ -164,14 +168,22 @@ class SimulationState:
         available = self.debris_counts[index]
         if number < 0 or number > available:
             raise ValueError("Invalid debris removal.")
-        mass = float(self.debris_total_mass_kg[index] * (number / available)) if available else 0.0
+        mass = (
+            float(self.debris_total_mass_kg[index] * (number / available))
+            if available
+            else 0.0
+        )
         self.debris_counts[index] -= number
         self.debris_total_mass_kg[index] -= mass
         return mass
 
     def add_debris_histogram(self, counts: np.ndarray) -> None:
         """Add nonnegative integer counts at the reference mass of each cell."""
-        if counts.shape != self.debris_counts.shape or not np.issubdtype(counts.dtype, np.integer) or np.any(counts < 0):
+        if (
+            counts.shape != self.debris_counts.shape
+            or not np.issubdtype(counts.dtype, np.integer)
+            or np.any(counts < 0)
+        ):
             raise ValueError("Invalid debris additions histogram.")
         self.debris_counts += counts
         self.debris_total_mass_kg += counts * self.debris_mass_kg

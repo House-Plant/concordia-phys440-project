@@ -4,10 +4,10 @@ import numpy as np
 import pytest
 
 from tests.test_fragmentation import make_state
-from tools.reference.atmosphere import AtmosphereModule
+from tools.atmosphere.atmosphere import AtmosphereModule
 from tools.atmosphere.config import default_config as atmosphere_config
+from tools.fragmentation.fragmentation import FragmentationModule
 from tools.sourcesink.sourcesink import SourceSinkModule
-from tools.reference.fragmentation_opt_3 import FragmentationModule
 
 YEAR = 365.25 * 86400
 

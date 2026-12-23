@@ -5,28 +5,15 @@ build-backend = "uv_build"
 [project]
 name = "concordia-phys440-project"
 version = "0.1.0"
-description = "Concordia PHYS 440 modelling project"
+description = "Stochastic orbital-debris simulation with individual collision events"
 requires-python = ">=3.12,<3.13"
-dependencies = [
-    "matplotlib>=3.11.2",
-    "numba>=0.68.1",
-    "numpy>=2.5.4",
-    "pandas>=3.1.0",
-    "pyssem==0.1.dev465",
-    "scipy>=1.18.1",
-    "seaborn>=0.13.2",
-    "sympy>=1.14.0",
-]
+dependencies = ["numba>=0.68.1", "numpy>=2.5.4", "pandas>=3.1.0", "scipy>=1.18.1"]
+
+[project.scripts]
+orbital-debris = "tools.run:main"
 
 [dependency-groups]
-dev = [
-    "pre-commit>=4,<5",
-    "pytest>=8,<10",
-    "pyyaml>=6,<7",
-    "ruff>=0.11,<1",
-    # Keep Spyder 6.1 console support through normal sync and Git hooks.
-    "spyder-kernels>=3.1.6,<3.2",
-]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
 
 [tool.uv.build-backend]
 module-name = "tools"
@@ -34,15 +21,11 @@ module-name = "tools"
 [tool.ruff]
 target-version = "py312"
 line-length = 88
-extend-exclude = ["results", "scripts/personal"]
-# Commit hooks pass filenames explicitly; keep exclusions effective there too.
-force-exclude = true
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
-# Allow imports kept for exploratory scripts and notebook work.
 ignore = ["F401"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "maintenance/tests"]
+testpaths = ["tests"]
 addopts = "-ra --import-mode=importlib"

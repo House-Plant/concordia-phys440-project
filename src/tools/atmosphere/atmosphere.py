@@ -15,10 +15,40 @@ empirical validation of those density inputs or their 200--2,000 km coverage.
 
 import numpy as np
 
-from tools.reference.atmosphere import AtmosphereModule as ReferenceAtmosphere
 
+class AtmosphereModule:
+    def __init__(self, module_config):
+        self.config = module_config
 
-class AtmosphereModule(ReferenceAtmosphere):
+        self.mu = float(module_config.earth_mu_m3_s2)
+        self.earth_radius = float(module_config.earth_radius_m)
+        self.debris_cd = float(module_config.debris_drag_coefficient)
+
+        self.removed_this_step = 0
+
+        if not all(
+            np.isfinite(x) and x > 0
+            for x in (self.mu, self.earth_radius, self.debris_cd)
+        ):
+            raise ValueError("Atmosphere parameters must be finite and positive.")
+
+    def decay_rate(self, altitude, density, area_to_mass, cd):
+        """Calculate altitude loss in metres per second."""
+
+        return (
+            -cd
+            * area_to_mass
+            * density
+            * np.sqrt(self.mu * (self.earth_radius + altitude))
+        )
+
+    def transition_probability(self, altitude, density, area_to_mass, cd, width, dt):
+        """Calculate the probability of moving down one shell."""
+
+        rate = self.decay_rate(altitude, density, area_to_mass, cd)
+
+        return -np.expm1(-np.abs(rate) * dt / width)
+
     def step(self, state):
         dt = state.dt
         widths = np.diff(state.shell_edges_m)

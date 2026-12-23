@@ -9,12 +9,12 @@ import numpy as np
 
 from tools.core.randomness import RandomStreams
 from tools.core.state import SimulationState
-from tools.reference.fragmentation import FragmentationModule
+from tools.fragmentation.fragmentation import FragmentationModule
 
 # Path to the default config, from the project root (this file is in tests/)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = (
-    PROJECT_ROOT / "src" / "tools" / "reference" / "config" / "fragmentation_config.py"
+    PROJECT_ROOT / "src" / "tools" / "fragmentation" / "config" / "default_config.py"
 )
 
 
@@ -78,10 +78,9 @@ def make_state(seed=1):
 
 
 def total_mass(state):
-    satellite_mass = state.satellite_properties["active"]["mass_kg"]
-    satellites = state.active_counts.sum() + state.derelict_counts.sum()
-    return (
-        satellites * satellite_mass + (state.debris_counts * state.debris_mass_kg).sum()
+    return sum(
+        getattr(state, population + "_total_mass_kg").sum()
+        for population in ("active", "derelict", "debris")
     )
 
 
@@ -106,6 +105,8 @@ def test_catastrophic_mass_is_conserved_on_average():
     state = make_state()
     state.active_counts[1, 0] += 4000
     state.derelict_counts[1, 0] += 4000
+    state.active_total_mass_kg[1, 0] += 4000 * 500.0
+    state.derelict_total_mass_kg[1, 0] += 4000 * 500.0
     module = FragmentationModule(CONFIG_PATH)
     events = 4000
     before = total_mass(state)
@@ -125,24 +126,28 @@ def test_noncatastrophic_hit_takes_crater_mass_from_target():
     # 1 cm debris: tiny mass, E* far below 40 J/g, so non-catastrophic
     events = 3
     projectile_mass = state.debris_mass_kg[0, 4]
+    before = total_mass(state)
     state.collisions_this_step[(("active", 1, 0, 0), ("debris", 1, 0, 4))] = events
     module.step(state)
 
-    # Projectile destroyed, satellite disabled, crater mass M - m_p recorded for the fixed-mass satellite
+    # Ejected fragment mass is debited from the actual tracked target mass.
     assert module.last_step["noncatastrophic_events"] == events
     assert state.active_counts[1].sum() == 37
     assert state.derelict_counts[1].sum() == 23
-    crater_mass = projectile_mass * 10.0**2 - projectile_mass
     assert np.isclose(
-        module.last_step["satellite_crater_mass_kg"], events * crater_mass
+        module.last_step["satellite_crater_mass_kg"],
+        module.last_step["fragment_mass_added_kg"] - events * projectile_mass,
     )
+    assert np.isclose(total_mass(state), before, rtol=1e-12)
 
 
 def test_mass_ledger_closes():
-    # Mass removed = mass added - crater mass of fixed-mass satellites (on average)
+    # Fragment mass equals parent removal plus tracked target cratering.
     state = make_state()
     state.active_counts[1, 0] += 3000
     state.debris_counts[1, 0, 4] += 3000
+    state.active_total_mass_kg[1, 0] += 3000 * 500.0
+    state.debris_total_mass_kg[1, 0, 4] += 3000 * state.debris_mass_kg[0, 4]
     module = FragmentationModule({})
     state.collisions_this_step[(("active", 1, 0, 0), ("debris", 1, 0, 4))] = 3000
     state.collisions_this_step[(("active", 1, 0, 0), ("derelict", 1, 0, 0))] = 15

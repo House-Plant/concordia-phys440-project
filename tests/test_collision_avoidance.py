@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tools.reference.config import collision_config_opt
-from tools.reference.collision_opt import CollisionModule
+from tools.collision.collision import CollisionModule
+from tools.collision.config import default_config as collision_config_opt
 
 
 @pytest.mark.parametrize("reverse", [False, True])

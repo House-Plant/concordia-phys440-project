@@ -3,7 +3,7 @@
 module_name = "tools.sourcesink.sourcesink"
 
 # Payload traffic, calibrated to complete SATCAT launch years. See
-# reports/environment_inputs.md. Options: none, constant, linear, moderate, high.
+# Options: none, constant, linear, moderate, high.
 # Constant is the historical-repeat control; growth scenarios are sensitivities.
 launch_scenario = "linear"
 launch_history_path = "data/raw/satcat.csv"
