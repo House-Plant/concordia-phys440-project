@@ -17,3 +17,6 @@ active_inactive_avoidance = 0.99
 module_name = "tools.collision.collision"
 # Preserve the individual-event model's noncatastrophic target policy.
 reuse_surviving_targets = True
+
+# Retain the original Python sampler in this module; use its compiled helper.
+sampling = "compiled"

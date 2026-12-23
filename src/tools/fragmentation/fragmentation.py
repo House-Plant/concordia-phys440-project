@@ -461,6 +461,19 @@ class FragmentationModule:
 
         return expected
 
+    def cached_expected_fragments(self, state, reference_mass, largest_length):
+        """Same as expected_fragments_per_length_bin, but each (M, cap) is only calculated once."""
+
+        key = (reference_mass, largest_length)
+        if key not in self.expected_cache:
+            # Keep the memory use bounded on very long runs
+            if len(self.expected_cache) > 100000:
+                self.expected_cache = {}
+            self.expected_cache[key] = self.expected_fragments_per_length_bin(
+                state.length_edges_m, reference_mass, largest_length
+            )
+        return self.expected_cache[key]
+
     def sample_breakups(
         self,
         state,
@@ -472,18 +485,85 @@ class FragmentationModule:
         rng,
         summary,
     ):
-        """Generate mass-corrected individual breakup clouds."""
-        return sample_fast_breakups(
-            self,
-            state,
-            reference_mass,
-            mass_budget,
-            events,
-            power_law_cap,
-            large_fragment_cap,
-            rng,
-            summary,
-        )
+        """Sample `events` identical breakups. Returns the summed fragment counts with shape [L, Q]."""
+
+        mode = getattr(self.config, "sampling", "compiled")
+        if mode == "compiled":
+            return sample_fast_breakups(
+                self,
+                state,
+                reference_mass,
+                mass_budget,
+                events,
+                power_law_cap,
+                large_fragment_cap,
+                rng,
+                summary,
+            )
+        if mode != "python":
+            raise ValueError(f"Unknown breakup sampling mode: {mode}")
+
+        expected = self.cached_expected_fragments(state, reference_mass, power_law_cap)
+        length_bins = len(state.length_edges_m) - 1
+        area_to_mass_bins = len(state.area_to_mass_edges_m2_per_kg) - 1
+        total = np.zeros((length_bins, area_to_mass_bins), dtype=np.int64)
+
+        # Sample the events in chunks so the [events, L, Q] array never gets too big
+        done = 0
+        while done < events:
+            chunk = min(self.event_chunk_size, events - done)
+
+            # Step 1 and 2 - power law fragments of every event in this chunk, shape [chunk, L, Q]
+            clouds = self.sample_power_law_clouds(expected, chunk, rng)
+
+            # Step 3 - mass conservation, event by event
+            if self.enforce_mass_conservation:
+                self.conserve_mass(
+                    state, clouds, mass_budget, large_fragment_cap, rng, summary
+                )
+
+            # Largest single breakup so far (number of fragments)
+            biggest = int(clouds.sum(axis=(1, 2)).max())
+            if biggest > summary["largest_breakup_fragments"]:
+                summary["largest_breakup_fragments"] = biggest
+
+            total += clouds.sum(axis=0)
+            done += chunk
+
+        return total
+
+    def sample_power_law_clouds(self, expected, chunk, rng):
+        """Fragment counts for `chunk` breakups at once, shape [chunk, L, Q]."""
+
+        length_bins = len(expected)
+        area_to_mass_bins = self.area_to_mass_probabilities.shape[1]
+        total_expected = expected.sum()
+        if total_expected <= 0.0:
+            return np.zeros((chunk, length_bins, area_to_mass_bins), dtype=np.int64)
+
+        # Step 1 - Number of fragments in each length bin, shape [chunk, L]
+        if self.fragment_count_sampling == "poisson":
+            # Independent Poisson number in every length bin
+            per_length_bin = rng.poisson(expected, size=(chunk, length_bins))
+        else:
+            # The SBM gives one total number. Round it stochastically so the average stays exactly N, then share it out between the bins
+            whole_part = math.floor(total_expected)
+            fraction = total_expected - whole_part
+            totals = whole_part + (rng.random(chunk) < fraction)
+            per_length_bin = rng.multinomial(totals, expected / total_expected)
+
+        # Step 2 - Split each length bin into area-to-mass bins, shape [chunk, L, Q]
+        if self.clip_area_to_mass_to_edges:
+            # Rows already sum to one
+            return rng.multinomial(per_length_bin, self.area_to_mass_probabilities)
+
+        # Add an extra "outside the edges" category, then throw it away
+        outside = 1.0 - self.area_to_mass_probabilities.sum(axis=1)
+        outside = np.clip(outside, 0.0, None)
+        extended = np.column_stack((self.area_to_mass_probabilities, outside))
+        extended = extended / extended.sum(axis=1)[:, None]
+        drawn = rng.multinomial(per_length_bin, extended)
+        return drawn[:, :, :-1]
 
     def generate_fragment_length(self, m1, m2, L_c_min, L_c_max, rng):
         """Draw individual fragment lengths for one catastrophic breakup.
@@ -685,6 +765,121 @@ class FragmentationModule:
     #                      Mass conservation (Krisko 2011)
     # ---------------------------------------------------------------------------------
 
+    def conserve_mass(
+        self, state, clouds, mass_budget, large_fragment_cap, rng, summary
+    ):
+        """Make every fragment cloud in `clouds` weigh mass_budget on average. Changes clouds in place."""
+
+        masses = state.debris_mass_kg
+
+        # Mass of every cloud at once, shape [chunk]
+        cloud_masses = (clouds * masses).sum(axis=(1, 2))
+
+        for event in range(len(clouds)):
+            cloud = clouds[event]
+            cloud_mass = cloud_masses[event]
+
+            # Too heavy: remove the heaviest fragments until the cloud fits
+            if cloud_mass > mass_budget:
+                removed_count, removed_mass = self.enforce_mass_budget(
+                    state, cloud, mass_budget
+                )
+                summary["fragments_removed_for_mass"] += removed_count
+                cloud_mass -= removed_mass
+
+            # Too light: the missing mass becomes a few large fragments
+            missing_mass = mass_budget - cloud_mass
+            if missing_mass > 0.0:
+                self.deposit_missing_mass(
+                    state, cloud, missing_mass, large_fragment_cap, rng, summary
+                )
+
+    def enforce_mass_budget(self, state, fragments, mass_budget):
+        """Remove the heaviest fragments until the cloud fits in the mass budget.
+
+        Changes fragments in place. Returns (number removed, mass removed in kg).
+        Same rule as removing cell by cell from the heaviest fragment down, but done with a
+        cumulative sum instead of a Python loop over every cell.
+        """
+        masses = state.debris_mass_kg
+        total_mass = float((fragments * masses).sum())
+        if total_mass <= mass_budget:
+            return 0, 0.0
+
+        excess = total_mass - mass_budget
+
+        # Cells sorted from the heaviest to the lightest fragment
+        length_bins = self.heaviest_length_bin
+        area_to_mass_bins = self.heaviest_area_to_mass_bin
+        counts = fragments[length_bins, area_to_mass_bins]
+        cell_masses = masses[length_bins, area_to_mass_bins]
+
+        # Mass removed if we empty the cells one after the other, heaviest first
+        cumulative_mass = np.cumsum(counts * cell_masses)
+
+        # First cell where the removed mass reaches the excess
+        last = int(np.searchsorted(cumulative_mass, excess))
+        last = min(last, len(counts) - 1)
+
+        # Every heavier cell is emptied completely
+        removed_count = int(counts[:last].sum())
+        removed_mass = float(cumulative_mass[last - 1]) if last > 0 else 0.0
+        fragments[length_bins[:last], area_to_mass_bins[:last]] = 0
+
+        # In the last cell, remove just enough fragments to clear what is left of the excess
+        left = excess - removed_mass
+        if left > 0.0:
+            number = min(int(counts[last]), math.ceil(left / cell_masses[last]))
+            fragments[length_bins[last], area_to_mass_bins[last]] -= number
+            removed_count += number
+            removed_mass += number * float(cell_masses[last])
+
+        return removed_count, removed_mass
+
+    def deposit_missing_mass(
+        self, state, cloud, missing_mass, large_fragment_cap, rng, summary
+    ):
+        """Put missing_mass into the cloud as the largest fragments that fit (Krisko 2011).
+
+        Uses the largest allowed length bin whose fragment is not heavier than the missing mass.
+        The number of fragments is rounded stochastically, so the average mass added is exactly
+        missing_mass. Changes cloud in place."""
+
+        length_edges = state.length_edges_m
+        masses = state.debris_mass_kg
+        area_to_mass_bin_count = masses.shape[1]
+
+        # Largest length bin a fragment can be in: it cannot be bigger than its parent
+        top_bin = len(length_edges) - 2
+        if large_fragment_cap is not None:
+            while top_bin > 0 and length_edges[top_bin] >= large_fragment_cap:
+                top_bin -= 1
+
+        # Draw one area-to-mass bin for every allowed length bin at once (SBM distribution of each length bin)
+        length_bins = np.arange(top_bin + 1)
+        cumulative = self.area_to_mass_cumulative[length_bins]
+        uniform = rng.random(top_bin + 1) * cumulative[:, -1]
+        area_to_mass_bins = (cumulative <= uniform[:, None]).sum(axis=1)
+        area_to_mass_bins = np.minimum(area_to_mass_bins, area_to_mass_bin_count - 1)
+        fragment_masses = masses[length_bins, area_to_mass_bins]
+
+        # Largest length bin whose fragment is not heavier than the missing mass (or the smallest bin if none fit)
+        fits = np.nonzero(fragment_masses <= missing_mass)[0]
+        if len(fits) > 0:
+            length_bin = int(fits[-1])
+        else:
+            length_bin = 0
+        area_to_mass_bin = int(area_to_mass_bins[length_bin])
+        fragment_mass = fragment_masses[length_bin]
+
+        # Number of fragments, rounded stochastically so the average mass added is exactly missing_mass
+        expected_number = missing_mass / fragment_mass
+        number = math.floor(expected_number)
+        if rng.random() < expected_number - number:
+            number += 1
+        cloud[length_bin, area_to_mass_bin] += number
+        summary["large_fragments_added"] += number
+
     # ---------------------------------------------------------------------------------
     #                                  Small helpers
     # ---------------------------------------------------------------------------------
@@ -795,10 +990,9 @@ class FragmentationModule:
             state.add_entities(additions)
 
     def pair_type(self, first, second):
-        a, b = first[0], second[0]
-        return (
-            a + "-" + b if Population_Order[a] <= Population_Order[b] else b + "-" + a
-        )
+        names = [first[0], second[0]]
+        names.sort(key=Population_Order.get)
+        return names[0] + "-" + names[1]
 
     # Begin: Replaced with this to use each population pool's tracked mean mass
     def entity_mass(self, state, entity):

@@ -41,3 +41,6 @@ module_name = "tools.fragmentation.fragmentation"
 cdf_tables = True
 scalar_bookkeeping = True
 cached_pairs = True
+
+# Retain the original Python sampler in this module; use its compiled helper.
+sampling = "compiled"

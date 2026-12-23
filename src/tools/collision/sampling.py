@@ -5,7 +5,9 @@ import numpy as np
 from tools.core.compiled_kernels import grouped_collisions
 
 
-def sample_step(self, state):
+def sample_compiled_step(self, state, mode):
+    if mode != "compiled":
+        raise ValueError(f"Unknown collision sampling mode: {mode}")
     if not np.isfinite(state.dt) or state.dt <= 0:
         raise ValueError("Timestep must be finite and positive.")
     if not hasattr(self, "_all_channels"):

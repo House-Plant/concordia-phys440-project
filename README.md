@@ -1,10 +1,34 @@
 # PHYS440 orbital-debris simulation
 
-This branch contains one simulation implementation: individual-event grouped
-SSA collisions, individual mass-corrected breakup clouds, atmospheric decay,
-launches and retirement, SATCAT/ESA initialization, and CSV recording. The
-Numba kernels compile these individual samplers. There are no alternate collision
-backends, aggregate breakup responses, shell threads, plotting, or analysis.
+This branch packages the original-based, non-leaping implementation we
+previously developed. The collision and fragmentation modules retain their
+original Python methods, physical formulas and fragmentation pair loop. Their
+default execution uses the agreed compiled individual samplers, CDF tables,
+scalar bookkeeping and cached participant counts. Atmospheric transport retains
+the shared vectorized update. SATCAT/ESA importers, source/sink, state/controller,
+CSV recorder and a basic runner are included.
+
+The full production backend, collision leaping, aggregate breakup responses,
+shell threading, plotting, analysis and report files are absent.
+
+### Relationship to the originals
+
+- `collision/collision.py` is the previously agreed original-based version of
+  `collision_opt_2.py`: all original methods remain, plus the compiled dispatch.
+- `fragmentation/fragmentation.py` is the previously agreed original-based
+  version of `fragmentation_opt_3.py`. Its original cloud sampling and mass
+  correction methods are retained, with a small fast dispatch at the start of
+  the original sampling method.
+  The original pair loop, cratering and physical laws remain in this module;
+  scalar access and per-pair caching avoid repeated array allocations.
+- `collision/sampling.py`, `fragmentation/breakup_sampling.py`, the CDF tables,
+  and `core/compiled_kernels.py` contain only the required non-leaping helpers.
+- The default `sampling = "compiled"` selects those helpers. The original
+  Python samplers remain available in the same modules with `sampling = "python"`;
+  there are no duplicate historical module files or separate public mode configs.
+
+The source originals and the original-based implementation are preserved in
+commit `cbd33e9` on the report branch, making these changes directly reviewable.
 
 ## Run
 
@@ -84,3 +108,12 @@ comparison against the parent individual-event implementation matched all
 counts, masses, and final collision tallies exactly over 300 early-state steps
 and 100 steps from a dense year-150 checkpoint. This is a regression check,
 not a numerical-convergence claim.
+
+The original-module restoration was also checked directly against
+`collision_opt_2.py` and `fragmentation_opt_3.py` from `cbd33e9`: all 12
+collision methods and all 31 fragmentation methods remain. The original
+collision sampler matched exactly for two seeds. Fragmentation state and
+non-timing tallies matched the original pair handler for Python clouds,
+compiled clouds, and compiled clouds with CDF tables, using the same cloud
+sampler in each pairwise check. The original Python cloud sampler remains
+inside its original `sample_breakups` method; its code was not moved away.
