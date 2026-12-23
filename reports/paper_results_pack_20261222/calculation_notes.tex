@@ -1,0 +1,190 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\begin{document}
+\begin{center}\Large\textbf{Calculations supporting the short paper}\end{center}
+\textbf{Use:} the paper draft is in \texttt{paper\_insert\_preview.pdf}; these
+notes retain the definitions and arithmetic behind it. No additional simulation
+is required. Counts and rates refer to the modelled 200--2000 km domain.
+
+\section*{1. Dataset and observation windows}
+The baseline has 60 realizations: two launch durations (30 and 50 yr), three
+PMD fractions (0.90, 0.95, 0.99), and ten seeds per condition (42--51).
+Each run continues for 100 yr without launches. The final epochs are therefore
+130 and 150 yr. The late windows are years 80--130 and 100--150, respectively.
+The baseline maximum adaptive timestep is 62,500 s. Historical optimized
+trajectories were audited against the current full implementation; six seed-42
+reproductions match exactly and do not increase the independent sample size.
+
+The frozen input \texttt{data/baseline\_snapshots.csv} contains three exact-time
+snapshots per run. Event and process columns were first cumulatively summed
+over the full saved time series, then sampled at the boundaries. Their
+differences therefore count intervals after the late start through the final
+epoch. All 60 baseline runs have zero recorded skipped events.
+
+\section*{2. Debris growth and late rates}
+For length threshold $L$, sum the tracked fragment population over all
+shells, area-to-mass bins, and length bins with lower edge at least $L$:
+\[
+ N_L(t)=\sum_{s,a,\ell:\,L_\ell\geq L} n_{s,\ell,a}(t).
+\]
+The reported thresholds coincide with length-bin edges (1 mm, 1 cm, 10 cm),
+so no partial-bin interpolation is needed. The upper tracked edge is 100 m.
+Intact satellites and derelicts are not included in these fragment totals.
+For seed $i$ and launch-cutoff time $t_c$,
+\[
+ G_{L,i}=\frac{N_{L,i}(t_c+100)}{N_{L,i}(t_c)},\qquad
+ q_{L,i}=\frac{N_{L,i}(t_c+100)-N_{L,i}(t_c+50)}{50\ \mathrm{yr}}.
+\]
+Calculate the ratios for each seed first. Then take their ensemble median and
+10th/90th percentiles using linear interpolation. The figure's band describes
+realization spread at fixed inputs, not uncertainty on the median or physical
+input uncertainty. The table uses $\overline q_L=\sum_iq_{L,i}/10$.
+
+\textbf{Worked example: 30 launch years, 90\% PMD, seed 42, $L\geq10$ cm.}
+The cutoff, late-start and final counts are 14,406, 17,642 and 25,435.
+\[
+ G=\frac{25{,}435}{14{,}406}=1.76558378,\qquad
+ q=\frac{25{,}435-17{,}642}{50}=155.86\ \mathrm{objects\ yr^{-1}}.
+\]
+This is one realization, rather than the condition's median ratio (2.19852)
+or mean late rate (158.46 objects yr$^{-1}$).
+
+\textbf{Why two growth diagnostics are retained.}
+At 30 launch years, 95\% PMD, seed 42, the corresponding counts are 10,479,
+11,170 and 10,481. Thus $G=1.00019086>1$, but $q=-13.78$ objects yr$^{-1}$.
+Century growth and late decline coexist. Test signs on unrounded counts.
+Across ten seeds, the century-growing count is descriptive; it is not a
+probability of permanent runaway or evidence for a universal critical PMD.
+
+\section*{3. Event rates and the fragment population budget}
+Let $C_{i,\mathrm{intact}}$ count catastrophic events with at least one intact
+participant: active--active, active--derelict, active--debris,
+derelict--derelict, and derelict--debris. Debris--debris events are excluded.
+The rate is $\lambda_i=C_{i,\mathrm{intact}}/50$ events yr$^{-1}$ over the late
+window. The paper reports $\mathrm{median}_i\lambda_i$. One event can destroy
+two intact objects; event counts should not be labelled spacecraft losses.
+In the worked 90\% example, $C=22$, so $\lambda=0.44$ events yr$^{-1}$.
+The ten-seed median is 0.45 events yr$^{-1}$.
+
+The saved process ledger gives the exact late fragment balance
+\[
+ \Delta N_L=F_L+A_L+S_L.
+\]
+$F_L$ is net fragmentation change (including removal of fragment participants),
+$A_L$ is net atmospheric change, and $S_L$ is direct source/sink debris
+change. Global shell transfers cancel. All selected late $S_L$ are zero.
+For the worked example, $F=13{,}681$ and $A=-5{,}888$, giving
+$\Delta N=7{,}793=50q$. Each run's ledger residual is exactly zero at all
+three thresholds. This checks arithmetic and bookkeeping, not model accuracy.
+
+\begin{center}\small
+\begin{tabular}{rrrrr}
+\toprule
+Launch yr & PMD (\%) & $\overline{F}_{10\mathrm{cm}}/50$ & $\overline{A}_{10\mathrm{cm}}/50$ & $\overline q_{10\mathrm{cm}}$ \\
+ & & \multicolumn{3}{c}{objects yr$^{-1}$} \\
+\midrule
+30 & 90 & 270.186 & $-111.726$ & 158.460 \\
+30 & 95 & 88.552 & $-69.098$ & 19.454 \\
+30 & 99 & 29.114 & $-50.430$ & $-21.316$ \\
+50 & 90 & 2651.394 & $-656.316$ & 1995.078 \\
+50 & 95 & 1026.544 & $-255.918$ & 770.626 \\
+50 & 99 & 244.284 & $-152.710$ & 91.574 \\
+\bottomrule
+\end{tabular}
+\end{center}
+These figures support the statement that net fragmentation additions exceed
+atmospheric removal in five of the six late ensemble means.
+
+\section*{4. Timestep comparison and its limits}
+The refinement condition is 50 launch years, 100 no-launch years, and 90\%
+PMD, using the same seed labels 42--44. Every case uses the full optimized
+backend. The table retains both central values and the three-realization
+range; endpoints are at year 150.
+
+\begin{center}\small
+\begin{tabular}{rrrrr}
+\toprule
+Cap (s) & \multicolumn{3}{c}{$N_{1\mathrm{mm}}$ (billions)} & $N_{10\mathrm{cm}}$ \\
+ & Median & Mean & Min--max & Median \\
+\midrule
+62,500 & 4.4254 & 10.6515 & 4.1827--23.3464 & 242,509 \\
+31,250 & 1.8920 & 1.9477 & 1.8234--2.1277 & 183,644 \\
+15,625 & 1.5805 & 5.4160 & 1.0522--13.6153 & 185,065 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The millimetre-scale median falls with refinement in this sample, but the
+mean is not monotonic and the quarter-step range is wide. A shared seed
+label does not couple equivalent physical paths after timestep changes
+alter random draws. Do not quote a systematic percentage timestep error or
+a convergence order. This control has not been repeated for the full PMD
+matrix. The nine endpoints and full-precision summaries are in
+\texttt{numerical\_endpoints.csv} and \texttt{numerical\_summary.csv}.
+
+One relevant numerical mechanism is the single-shell transport rule. At
+fixed prescribed decay speed $|\dot h|$, shell width $\Delta h$ and step
+$\Delta t$, the transition probability is $p=1-e^{-x}$, where
+$x=|\dot h|\Delta t/\Delta h$. Since an object moves at most one shell,
+\[
+ \frac{\langle v_{\mathrm{transport}}\rangle}{|\dot h|}
+ =\frac{1-e^{-x}}{x}<1\quad(x>0),\qquad
+ \frac{1-e^{-x}}{x}=1-\frac{x}{2}+O(x^2).
+\]
+Large $x$ therefore suppresses transport relative to the prescribed speed;
+the ratio tends to one as $\Delta t$ tends to zero at fixed width. This
+local calculation identifies a possible mechanism. It does not attribute
+the measured global endpoint differences solely to atmospheric transport;
+split updates, collision histories, and stochastic variation also matter.
+
+\section*{5. Native reference comparison}
+Use the same reported observable definition on both sides:
+$N_{\mathrm{inactive}}=N_{\mathrm{derelict}}+N_{1\mathrm{mm}}$; active satellites
+are excluded. For 50 launch years and 90\% PMD,
+\[
+ \overline N_{\mathrm{inactive,stoch}}=8{,}789{,}701{,}661.5,\qquad
+ N_{\mathrm{inactive,native}}=28{,}395{,}089.882255252,
+\]
+\[
+ \frac{\overline N_{\mathrm{inactive,stoch}}}{N_{\mathrm{inactive,native}}}
+ =309.55005594\approx310.
+\]
+The numerator is a ten-seed arithmetic mean, not a median. The six
+condition ratios (30 yr: 90, 95, 99\%; then 50 yr) are 4.462, 2.295, 1.551,
+309.550, 26.567 and 6.772. Only the 50-year, 90\% native condition was freshly
+reproduced; the other five are saved native references.
+
+Tightening both native tolerances from $10^{-6}$ to $10^{-7}$ gives
+28,395,089.795033779 inactive objects. The absolute change is about 0.0872
+objects and the relative change is $3.0717\times10^{-9}$. This tested tolerance
+change cannot explain the large gap. It does not validate the native physics.
+Retirement (fixed-age versus exponential), length/area-to-mass versus native
+mass species, and collision, disabling and breakup treatments differ.
+A common reported size cutoff is not a complete equivalence of states or laws.
+
+\section*{6. Expected launches and writing boundaries}
+For elapsed launch years $t$, the assumed payload rate is
+$R(t)=4400+998.5t$ yr$^{-1}$. Its expectation integrates to
+\[
+ \mathbb E[N_{\mathrm{launch}}(T)]
+ =\int_0^T R(t)\,dt=4400T+\frac{998.5}{2}T^2.
+\]
+This yields 581,325 expected payloads over 30 years and 1,468,125 over 50
+years, with cutoff rates 34,355 and 54,325 payloads yr$^{-1}$. These are
+expected Poisson inputs, not exact recorded launches, rocket flights or
+forecasts. Higher PMD removes successful retirements and reduces the supply
+of future derelicts; it does not remove the existing fragment population.
+
+The three-page draft selects the PMD/launch-history trend, late process
+balance, numerical caveat and model-reference gap. It excludes detailed
+physical screens, regional screens, performance timings, and calibration
+variants. Do not infer an altitude-specific critical disposal fraction,
+a probability of permanent cascade, physical accuracy from bookkeeping,
+or converged absolute debris magnitudes. Larger timestep ensembles and a
+physically aligned reference comparison remain necessary for those claims.
+\end{document}

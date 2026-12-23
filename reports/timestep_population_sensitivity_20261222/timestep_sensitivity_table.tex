@@ -1,0 +1,16 @@
+% Requires \usepackage{booktabs}.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{rccc}
+\toprule
+Maximum step (s) & $L\geq1$ mm & $L\geq1$ cm & $L\geq10$ cm \\
+ & (billions) & (millions) & (thousands) \\
+\midrule
+62,500 & 7.05 [3.86, 11.55] & 32.71 [27.25, 38.00] & 239.71 [215.85, 264.34] \\
+15,625 & 20.72 [9.84, 32.84] & 32.67 [25.92, 39.33] & 249.40 [219.71, 274.51] \\
+\bottomrule
+\end{tabular}
+\caption{Mean final debris counts after 50 launch years and 100 no-launch years with 90\% PMD. Each timestep cap uses eight realizations with seed identifiers 20000--20007, individual collision sampling, and individual breakup clouds. Brackets contain 95\% percentile-bootstrap intervals for the arithmetic mean.}
+\label{tab:timestep-population-sensitivity}
+\end{table}

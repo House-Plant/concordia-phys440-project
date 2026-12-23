@@ -1,0 +1,29 @@
+The baseline results support a conditional conclusion: reducing the supply
+of future derelicts lowers subsequent growth, while the preceding launch
+history still matters. PMD removes successful retirements; it does not clear
+the fragments and failed spacecraft already present. The recorded late
+population budgets show net fragmentation additions exceeding atmospheric
+removal for $L\geq10$ cm in five of the six ensemble means. The longer launch
+scenario also reaches a larger traffic rate and cumulative population, so
+this comparison should not be read as 30 versus 50 years of present-day
+constant traffic.
+
+Numerical uncertainty limits the interpretation of absolute populations.
+Collisions, fragmentation, and drag are advanced in finite, sequential
+steps. The atmospheric transport approximation allows at most one shell
+crossing per step and can underestimate transport when the nominal crossing
+time is short relative to the timestep. Changing the timestep also changes
+the sequence of random draws and subsequent collision history. Consequently,
+the observed endpoint differences combine numerical effects and stochastic
+variation. Three refinement seeds, tested in only one launch/PMD condition,
+cannot determine their separate contributions or validate the full matrix
+at smaller timesteps.
+
+The pySSEM comparison adds a separate model limitation. Its species mapping,
+retirement prescription, and collision and breakup treatment differ from
+the stochastic implementation. Tightening the tested native solver
+tolerances changes the 50-year, 90\% PMD endpoint by only about
+$3.1\times10^{-9}$ in relative terms, leaving the large discrepancy
+unexplained by that tolerance change. A comparison with aligned population
+definitions and physical prescriptions is needed before treating either
+endpoint as a validated prediction.

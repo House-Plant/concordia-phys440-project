@@ -1,0 +1,6 @@
+{
+  "command": ".venv/bin/python reports/final_analysis_20261221/launch.py pytest tests/test_global_modes.py -q",
+  "passed": 4,
+  "wall_s": 8.81,
+  "note": "Study-only NumPy import shim; original simulation source unchanged."
+}

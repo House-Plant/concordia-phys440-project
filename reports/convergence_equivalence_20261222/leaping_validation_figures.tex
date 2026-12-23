@@ -1,0 +1,24 @@
+% Requires \usepackage{graphicx,float}; source/ is beside the main TeX file.
+\subsection{Leaping and non-leaping ensemble averages}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{source/full_leaping_equivalence.png}
+\caption{Final mean debris populations after 50 years of linear launches and 100 no-launch years, with 90\% PMD. Non-leaping and tau modes share the same physical inputs and individual breakup sampler. Each mode has 16 realizations at 62,500 s and eight at 15,625 s; whiskers show 95\% bootstrap intervals for the arithmetic means, rather than realization spread.}
+\label{fig:full-leaping-equivalence}
+\end{figure}
+
+\subsection{Outer-timestep sensitivity without leaping}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{source/nonleaping_timestep_convergence.png}
+\caption{Conditional non-leaping timestep comparisons from common year-100 and year-150 states, with 128 continuations per setting over approximately 0.198 years. Mean population-change differences are measured against the 7,812.5 s reference and normalized by its mean absolute population change. Whiskers are paired 95\% bootstrap intervals; the finest-level difference is zero by definition, and is not an exact physical solution.}
+\label{fig:nonleaping-timestep-convergence}
+\end{figure}
+
+\subsection{Tau-control sensitivity at fixed outer timesteps}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{source/conditional_increment_equivalence.png}
+\caption{Tau-minus-non-leaping mean population-change differences from matched year-100 and year-150 states over approximately 0.198 years. Each setting uses 128 independent seed blocks; differences are normalized by the non-leaping ensemble's mean absolute population change. Curves distinguish outer timestep caps, whiskers are paired 95\% bootstrap intervals, and shading marks the prespecified secondary $\pm10\%$ increment band. Epsilon controls the expected-exposure eligibility guard, not an independently adapted leap duration.}
+\label{fig:conditional-tau-increment}
+\end{figure}

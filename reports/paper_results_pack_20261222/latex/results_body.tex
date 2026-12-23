@@ -1,0 +1,42 @@
+Higher PMD compliance reduces the median post-launch debris growth in each
+launch-duration group (Figure~\ref{fig:paper-growth}). For debris
+$L\geq10$ cm after 30 launch years, median century growth factors are 2.20,
+1.14, and 0.779 at 90\%, 95\%, and 99\% PMD. All ten realizations decline
+over the no-launch century at 99\% PMD, whereas nine grow at 95\%. After 50
+launch years, all ten realizations grow at every tested PMD level; median
+factors are 8.80, 3.71, and 1.53. Thus, high compliance does not ensure
+post-launch decline for the longer launch history in this model.
+
+\begin{figure}[htbp]
+ \centering
+ \includegraphics[width=\linewidth]{\PaperResultsDir/figures/post_launch_growth.pdf}
+ \caption{Debris count after 100 no-launch years divided by its value when
+ launches stop. Small dots show ten individual realizations per condition;
+ larger markers show medians and whiskers show 10th--90th sample percentiles.
+ The dashed line marks unchanged population. Both vertical axes are
+ logarithmic. The spread describes stochastic realizations at fixed model
+ inputs and excludes uncertainty in those inputs.}
+ \label{fig:paper-growth}
+\end{figure}
+
+The final 50-year mean net rate for $L\geq10$ cm is positive in five of the
+six conditions (Table~\ref{tab:paper-late-evolution}). At 30 launch years and
+99\% PMD it is $-21.3$ objects yr$^{-1}$; at 50 launch years it remains
+$+91.6$ objects yr$^{-1}$ at the same compliance. Median catastrophic-event
+rates also fall as PMD increases. Century growth and late growth are distinct:
+one of the ten 30-year, 99\% PMD realizations grows during the final 50 years
+despite ending below its launch-cutoff population.
+
+\input{\PaperResultsDir/tables/main_results_table.tex}
+
+Endpoint magnitudes vary substantially with timestep cap. In the three-seed
+50-year, 90\% PMD tests, median final $L\geq1$ mm populations are 4.43,
+1.89, and 1.58 billion for caps of 62,500, 31,250, and 15,625 s. The smallest
+cap yields a range of 1.05--13.62 billion, and ensemble means are not monotonic
+under refinement. These tests do not establish convergence or isolate a
+systematic timestep bias.
+
+For the 50-year, 90\% PMD condition, the ten-seed mean inactive population
+(derelicts plus debris $L\geq1$ mm) is 8.79 billion, compared with 28.4 million
+in the native pySSEM reference, a ratio of approximately 310. This large gap
+limits claims of quantitative agreement between the implementations.

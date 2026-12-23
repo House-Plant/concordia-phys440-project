@@ -1,0 +1,36 @@
+% Additional validation design; experiments are ongoing at preparation time.
+% Requires \usepackage{longtable,booktabs}.
+\begingroup
+\small
+\begin{longtable}{@{}p{0.32\linewidth}p{0.64\linewidth}@{}}
+\caption{Planned numerical-validation design. The individual and tau modes share the physical inputs and individual breakup sampler; aggregate breakup responses are disabled in both.}
+\label{tab:convergence-parameters}\\
+\toprule
+Parameter & Setting \\
+\midrule
+\endfirsthead
+\toprule
+Parameter & Setting (continued) \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Compared modes & Non-leaping grouped conditional SSA and guarded collision tau leaping, with surviving-target reuse retained in both \\
+Full-horizon scenario & 50 linear-launch years and 100 no-launch years; 90\% PMD \\
+Full-horizon step caps & 62,500 and 15,625 s \\
+Full-horizon ensembles & Per mode: 16 seeds at 62,500 s (20000--20015); eight at 15,625 s (20000--20007); 48 complete trajectories planned \\
+Conditional initial states & Common saved year-100 and year-150 states from full-backend seed 42, followed with fresh component random streams \\
+Conditional duration & 6,250,000 s, approximately 0.19805 years \\
+Conditional outer caps & 62,500; 31,250; 15,625; 7,812.5 s \\
+Conditional default grid & Both modes at every cap and both starting states, with $\epsilon=0.005$ in tau mode \\
+Additional guard refinements & $\epsilon=0.0025$, $5\times10^{-5}$ and $5\times10^{-7}$ at caps 62,500 and 15,625 s, for both starting states \\
+Conditional ensemble size & 128 realizations per cell, seeds 10000--10127; 28 cells and 3,584 continuations planned \\
+Primary observables & Arithmetic mean debris populations $\geq1$ mm and $\geq10$ cm \\
+Mean comparison & $\overline{N}_{\tau}/\overline{N}_{\mathrm{individual}}-1$ \\
+Mean uncertainty & Paired bootstrap over seed blocks, 20,000 resamples; 95\% intervals; shared seed labels do not imply identical physical paths \\
+Working agreement bands & $\pm5\%$ for population means, with a $\pm10\%$ sensitivity band; project criteria rather than theoretical error bounds \\
+Increment diagnostic & Difference in mean population change divided by the reference ensemble's mean absolute change; secondary $\pm10\%$ band \\
+Non-leaping step reference & 7,812.5 s for conditional comparisons; finest sampled cap is a numerical reference \\
+Fixed settings & Same spatial/age/size grids, physical constants, source/sink and atmosphere policies; no bulk breakup clouds or shell threading in either verification mode \\
+\end{longtable}
+\endgroup

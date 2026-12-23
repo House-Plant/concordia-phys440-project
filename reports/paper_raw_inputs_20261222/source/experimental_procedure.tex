@@ -1,0 +1,18 @@
+We analysed ten stochastic realizations (seeds 42--51) for each combination
+of 30 or 50 years of linearly increasing payload launches and 90\%, 95\%, or
+99\% post-mission disposal (PMD) compliance. Each launch phase was followed
+by 100 years without launches. Populations were summed over the modelled
+200--2000 km domain. The baseline used the optimized production backend
+with a 62,500 s timestep cap. Its archived trajectories were audited against
+the current full implementation, and the six seed-42 endpoints were
+reproduced exactly. We did not count those reproductions as additional
+independent realizations.
+
+We measured post-launch century growth, final 50-year net changes, and
+catastrophic collision rates. These finite-window measures are descriptive
+diagnostics rather than a pre-registered permanent-runaway criterion.
+Separate timestep tests used seeds 42--44 in the 50-year, 90\% PMD condition.
+The stochastic results were also compared with saved native pySSEM
+reference outputs; that condition was freshly reproduced with a tighter
+solver-tolerance control. The implementations retain differences in
+population mapping and physical prescriptions.

@@ -1,0 +1,10 @@
+variant,cap_s,seed,growth_years,pmd,end_year,debris_ge_0.001_m,debris_ge_0.01_m,debris_ge_0.1_m,source_directory
+baseline,62500,42,50,0.90000000000000002,150,23346380704,39943140,288641,results/experiments/growth_1796258060810452000/linear_g50_pmd0.9_seed42_baseline
+baseline,62500,43,50,0.90000000000000002,150,4182740017,30890291,242509,results/experiments/growth_1796258060810452000/linear_g50_pmd0.9_seed43_baseline
+baseline,62500,44,50,0.90000000000000002,150,4425422912,30572150,227221,results/experiments/growth_1796258060810452000/linear_g50_pmd0.9_seed44_baseline
+half_timestep,31250,42,50,0.90000000000000002,150,1892046757,19293913,190896,results/final_analysis_20261221/cases/numerics_half_timestep_g50_p0.9_s42
+half_timestep,31250,43,50,0.90000000000000002,150,1823443979,18442875,183644,results/final_analysis_20261221/cases/numerics_half_timestep_g50_p0.9_s43
+half_timestep,31250,44,50,0.90000000000000002,150,2127670475,19375460,173208,results/final_analysis_20261221/cases/numerics_half_timestep_g50_p0.9_s44
+quarter_timestep,15625,42,50,0.90000000000000002,150,1580544666,17446068,185065,results/final_analysis_20261221/cases/numerics_quarter_timestep_g50_p0.9_s42
+quarter_timestep,15625,43,50,0.90000000000000002,150,13615302650,42663596,267113,results/final_analysis_20261221/cases/numerics_quarter_timestep_g50_p0.9_s43
+quarter_timestep,15625,44,50,0.90000000000000002,150,1052175496,12158550,138686,results/final_analysis_20261221/cases/numerics_quarter_timestep_g50_p0.9_s44

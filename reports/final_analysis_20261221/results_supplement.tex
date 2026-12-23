@@ -1,0 +1,60 @@
+% New supplementary deck; the original presentation is unchanged.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,booktabs}
+\usetheme{Madrid}
+\definecolor{burgundy}{HTML}{912338}
+\setbeamercolor{structure}{fg=burgundy}
+\setbeamertemplate{navigation symbols}{}
+\title{Orbital debris: results and numerical sensitivity}
+\subtitle{Full production backend; conditional simulation findings}
+\date{December 2026}
+\author{PHYS440 research supplement}
+\newcommand{\studyfigure}[3]{\begin{frame}{#1}\centering\includegraphics[width=0.98\textwidth,height=.72\textheight,keepaspectratio]{slide_figures/#2.pdf}\par\vspace{2mm}{\scriptsize #3}\end{frame}}
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+\begin{frame}{Protocol and interpretation}
+\begin{itemize}
+\item Baseline: 30 or 50 years of linear launches, then 100 years without.
+\item PMD success: 90\%, 95\%, 99\%; ten seeds per baseline setting.
+\item Size thresholds: debris at least 1 mm, 1 cm and 10 cm.
+\item Century net growth and the final-50-year net rate are different metrics.
+\item Numerical refinements change the magnitudes substantially; convergence is not established.
+\end{itemize}
+\begin{alertblock}{Scope}
+These are results of the specified discretized model. They do not establish an empirically validated forecast or a universal critical disposal fraction.
+\end{alertblock}
+\end{frame}
+\IfFileExists{slide_figures/17_continuous_history.pdf}{\studyfigure{Constant traffic: one illustrative 200-year path}{17_continuous_history}{One seed with 4,400 payloads/year and 90\% PMD throughout. The collision curves distinguish all events from intact-object catastrophes.}}{}
+\studyfigure{A century after launches stop}{02_post_launch_growth}{Medians and 10th--90th seed percentiles; ten realizations per condition.}
+\studyfigure{Why large-debris counts grow or decline}{03_large_debris_budget}{Means over the final 50 years; whiskers are 10th--90th seed percentiles. Fragmentation bars show net inventory change.}
+\studyfigure{Growth frequency has sampling uncertainty}{04_growth_frequency}{95\% Wilson intervals for century net growth; this is not a permanent-cascade probability.}
+\studyfigure{Numerical controls must accompany the main result}{07_numerical_sensitivity}{Three seeds per control. Dots are individual ratios; shared seed labels do not preserve random paths after controls change.}
+\IfFileExists{slide_figures/08_physical_sensitivity_a.pdf}{\studyfigure{Physical assumptions: screening results (1/2)}{08_physical_sensitivity_a}{One seed (42) per setting; its baseline is the largest of ten. These are screens, not ensemble effect estimates.}}{}
+\IfFileExists{slide_figures/08_physical_sensitivity_b.pdf}{\studyfigure{Physical assumptions: screening results (2/2)}{08_physical_sensitivity_b}{One seed (42) per setting. Strong size dependence and stochastic feedback limit single-path interpretation.}}{}
+\IfFileExists{slide_figures/09_grid_sensitivity.pdf}{\studyfigure{Discretization screens}{09_grid_sensitivity}{One seed per grid. Shell refinement changes mixing and transport bias; timestep and spatial resolution need joint checks.}}{}
+\IfFileExists{slide_figures/10_launch_sensitivity.pdf}{\studyfigure{Future traffic is a scenario assumption}{10_launch_sensitivity}{One seed per alternative projection; fifty launch years followed by a century without launches.}}{}
+\studyfigure{Regional outcomes inherit different populations and traffic}{06_regional_growth}{Ten-seed median factors; whole-domain decline can coexist with high-altitude growth. Regional populations and traffic are not controlled to match.}
+\IfFileExists{slide_figures/16_pyssem_endpoints.pdf}{\studyfigure{Native reference endpoint comparison}{16_pyssem_endpoints}{Full-backend means and 10th--90th seed percentiles; native model equations and population mappings differ.}}{}
+\begin{frame}{A reproducible disagreement with native pySSEM}
+\begin{block}{50 launch years, then 100 without; 90\% PMD}
+Full-backend baseline: mean inactive population $8.79\times10^9$.\\[3pt]
+Independent native reference: $2.84\times10^7$.\\[3pt]
+Ratio: approximately $310$.
+\end{block}
+\begin{itemize}
+\item Retirement laws, population mappings and damage/breakup closures differ.
+\item A common mapped cutoff inventory does not preserve the complete joint state.
+\item The numerical sensitivities do not isolate stochastic feedback as the cause.
+\end{itemize}
+\end{frame}
+\begin{frame}{Conclusions supported by these runs}
+\begin{itemize}
+\item Higher PMD reduces debris and intact-object collision activity in the tested baseline scenarios.
+\item Prior launch history strongly affects growth after launches cease.
+\item Size-resolved budgets distinguish small-fragment counts from large-object accumulation.
+\item Baseline magnitudes remain numerically sensitive; physical screens have limited seed coverage.
+\item No altitude-specific 50\% cascade threshold is established.
+\end{itemize}
+\end{frame}
+\end{document}

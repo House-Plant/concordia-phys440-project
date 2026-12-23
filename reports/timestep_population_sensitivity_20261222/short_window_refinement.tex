@@ -1,0 +1,15 @@
+% Optional supplementary figure; requires \usepackage{graphicx,float}.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{source/timestep_short_window_refinement.png}
+    \caption{Short-window timestep refinement from common saved year-100
+    (top) and year-150 (bottom) populations. Each timestep setting uses
+    128 realizations over 6,250,000~s (approximately 0.198 years), with
+    individual collision sampling and individual breakup clouds. Points
+    show mean net debris-count changes over that interval, with 95\%
+    percentile-bootstrap confidence intervals from 20,000 resamples.
+    Lines join the means as a visual guide. These conditional checks
+    examine local timestep sensitivity and do not demonstrate convergence
+    of the complete 150-year trajectories.}
+    \label{fig:timestep-short-window-refinement}
+\end{figure}

@@ -1,0 +1,3 @@
+launch_years,cutoff_rate_payloads_per_year,expected_payloads_launched
+30,34355,581325
+50,54325,1468125

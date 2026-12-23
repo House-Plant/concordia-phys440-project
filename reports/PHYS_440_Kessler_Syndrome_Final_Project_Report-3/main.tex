@@ -1,0 +1,843 @@
+\documentclass[11pt, letterpaper]{article}
+
+\usepackage{booktabs}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[margin=1in]{geometry}
+\usepackage{float}
+\usepackage{amsmath, amssymb}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xurl}
+\usepackage[american]{babel}
+\usepackage{csquotes}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage[style=apa, 
+backend=biber]{biblatex}
+
+\addbibresource{references.bib}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=black,
+    citecolor=black
+}
+
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{12pt}{4pt}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+\setlist{itemsep=2pt, topsep=4pt}
+
+\begin{document}
+
+\begin{center}
+    {\large PHYS 440 - Final Project Report} \\[6pt]
+    {\Large \textbf{Kessler Syndrome: The Very Real Danger of Tiny Objects in Space}} \\[10pt]
+    \begin{tabular}{ccc}
+        Aabid, Eshaal (40230178) & Bourbeau, Naomi (40347300) & Slack, Colin (40286838)
+    \end{tabular} \\[3pt]
+    \begin{tabular}{cc}
+        Buonamici, Sabrina (40287448) & Phouthabandith-Del Rosario, Jaeden (40287495)
+    \end{tabular}
+\end{center}
+
+\vspace{6pt}
+
+\begin{abstract}
+    The increasing population of human-made objects in low Earth orbit (LEO) raises the risk of self-sustaining collision cascades, known as Kessler syndrome, in which collision-generated debris increases the probability of subsequent collisions \parencite{kessler1978,liou2006science}. This project investigates how orbital altitude and post-mission disposal (PMD) compliance influence the long-term stability of the orbital environment. A modular, stochastic Monte Carlo simulation was developed in Python, discretizing LEO into 50~km altitude shells between 200 and 2000~km and tracking populations of active satellites, derelict satellites, and debris. The model combines satellite catalogue initialization \parencite{Celestrak_satcat_citation}, satellite launches and retirement, probabilistic collision sampling based on object populations, collision cross-sections and relative velocities, and fragment generation based on the NASA Standard Breakup Model \parencite{NASA_breakup_citation}. Atmospheric drag is modelled through stochastic transitions between altitude shells and removal at the lower boundary of the simulated domain \parencite{ESA_FAQ_citation}. The simulation is designed to compare scenarios with operational altitudes near 350, 550, and 1200~km over a 200-year horizon, varying PMD compliance to estimate the probability of runaway debris growth and identify an altitude-dependent critical disposal fraction. Because atmospheric drag weakens with altitude, debris is expected to persist longer at higher altitudes, potentially requiring greater PMD compliance to maintain orbital stability. This framework provides a computational approach to investigating the conditions under which collision-driven debris accumulation becomes self-sustaining and assessing the effectiveness of orbital debris mitigation strategies \parencite{Nomura_citation}.
+\end{abstract}
+
+
+\section{Introduction and Theoretical Background}
+
+    \subsection{Background, Motivation, and Research Objective}
+    Since the beginning of space exploration in 1957, the population of human-made objects orbiting the Earth has continuously increased. These objects include operational satellites, non-operational satellites, rocket bodies, and debris originating from fragmentation events. The recent development of large satellite constellations, particularly in low Earth orbit (LEO), has further accelerated this population growth. According to the European Space Agency (ESA), more than 4000 new payloads were placed into orbit in 2025 alone, illustrating the increasing demand for orbital resources and the associated challenges regarding their long-term sustainability \parencite{esa2026report}.
+    
+    In 1978, Kessler and Cour-Palais investigated the relationship between the population of orbiting objects and their collision frequency \parencite{kessler1978}. They proposed that collisions between objects could generate fragments that would themselves contribute to subsequent collisions, establishing a positive feedback mechanism. Beyond a critical spatial density, the production of debris through collisions could exceed its natural removal rate, resulting in a self-sustaining collision cascade. This phenomenon, commonly referred to as Kessler syndrome, represents a significant threat to the long-term accessibility and sustainability of the Earth's orbital environment. Subsequent numerical studies have demonstrated that, under certain conditions, the orbital debris population could continue to increase even in the absence of additional satellite launches \parencite{liou2006science}.
+    
+    The evolution of the orbital debris population is governed by competing mechanisms of object production and removal. Satellite launches, mission failures, and fragmentation events contribute to the accumulation of orbiting objects, whereas atmospheric drag and successful post-mission disposal (PMD) contribute to their removal. Atmospheric drag is particularly important in LEO, as it dissipates orbital energy, progressively reducing the altitude of orbiting objects until atmospheric reentry occurs. However, atmospheric density decreases significantly with altitude, reducing the effectiveness of this natural removal mechanism. Consequently, debris generated at higher altitudes can remain in orbit for considerably longer periods, increasing its cumulative probability of participating in subsequent collisions \parencite{ESA_FAQ_citation}.
+    
+    One strategy for counter-acting orbital debris accumulation consists of increasing PMD compliance, defined in this study as the fraction of satellites successfully removed from orbit following the completion of their operational lifetime. However, given the altitude dependence of atmospheric drag and orbital lifetime, the effectiveness of this strategy is expected to vary across orbital regions. Identifying the conditions under which the orbital debris population transitions from a stable regime to runaway growth is therefore of particular interest when investigating the long-term sustainability of LEO \parencite{Nomura_citation}.
+    
+    The objective of this project is to investigate the relationship between orbital altitude, PMD compliance, and the probability of a self-sustaining collision cascade. To do so, a shell-based stochastic Monte Carlo simulation was developed in Python. Rather than explicitly tracking the individual trajectories of orbiting objects, the model describes the evolution of object populations within discrete altitude shells. The simulation incorporates satellite launches, mission completion, post-mission disposal, collisions, fragmentation, and atmospheric drag. This population-based approach is intended to reduce the computational cost associated with modelling large object populations over extended periods while accounting for the stochastic nature of collision and fragmentation events.
+    
+    By varying the PMD compliance fraction and the operational altitude of satellite populations, this project aims to estimate a critical disposal fraction and characterize its altitude dependence. It is hypothesized that higher orbital altitudes require greater PMD compliance to limit the probability of runaway debris accumulation, owing to the increased orbital lifetime of debris and the corresponding reduction in its natural removal rate.
+
+    The original experimental design targeted orbital regions near 350, 550, and 1200~km over a 200-year horizon. In the final experiments, the full altitude grid was evolved simultaneously, with launch cessation after 30 or 50 years and an additional 100 years of propagation without launches. The resulting 130- and 150-year trajectories were used to examine whether debris continued to accumulate after the source of new launches was removed. These global population results address the long-term stability of the simulated LEO environment, but do not independently establish a separate critical disposal fraction at each altitude.
+
+    \subsection{Existing Orbital Debris Models and Previous Research}
+    Models of orbital debris evolution generally fall into two categories: orbit-resolved simulations and source-sink population models. Orbit-resolved approaches follow individual objects and their orbits. Source-sink models instead group objects by characteristics such as altitude and size, then estimate how their populations change as new objects enter orbit, collisions generate fragments, and objects are removed.
+
+    The difference matters because of the number of objects involved. As noted in the team's background research, there are roughly 15,000 operational satellites and approximately 1.5 million debris objects in the 1--10 cm size range. A fragment of that size can weigh around 100 g. At a representative impact speed of 10 km/s, a 100 g object carries about 5 MJ of kinetic energy, comparable to roughly 1 kg of TNT. Such an impact can cause serious damage and potentially fragmentation. Tracking populations of this size over long periods in an orbit-resolved simulation demands substantial computational resources (...RECALL RE'S NOTE: You're saying you can't just get away with tracking 15,000 satellites but need to do something about the 1.5 million debris objects?  Stating this more explicitly would help the reader.  You might also want to note that typically this kind of population model will produce better predictions for populations on the order of millions than of thousands so that makes it even more appropriate in this circumstance...). NASA's LEGEND model is an example of the detailed orbital-debris modelling approach \parencite{NASA_LEGEND_citation, Liou_citation_2013}.
+
+    The computational difficulty is not limited to propagating the trajectories of operational satellites: the much larger population of fragments must also be represented because it contributes to subsequent collisions. A population-based description is particularly useful for numerous debris classes, for which statistical averages may be more representative than for sparsely populated classes. Nevertheless, rare collisions and unusually large fragmentation events can cause substantial variation between realizations, motivating stochastic sampling.
+
+    Population models are much less computationally expensive and can still provide useful estimates of collision activity. MOCAT-SSEM, for example, divides the orbital environment into altitude bands, groups objects into population classes, and estimates collision rates between those groups. The broader MIT MOCAT framework includes the source-sink model MOCAT-SSEM and the orbit-resolved Monte Carlo model MOCAT-MC. Our model follows the source-sink approach but replaces continuous average changes with sampled events over finite time steps. This will let us examine the spread of possible collision histories, including cases where a cascade develops and cases where it does not.
+
+    \subsection{Physical Theory}
+
+        \subsubsection{Collision Probabilities and Kinetic Theory}
+        
+        To estimate collisions between satellites and debris, we begin with the collision cross-section of two objects, denoted $O_A$ and $O_B$. The cross-section is the effective area within which the objects must approach for a collision to occur. Approximating objects as spheres, with projected circular areas, gives
+        
+        \begin{equation}
+            \sigma_{AB} = \pi(r_A + r_B)^2,
+        \end{equation}
+        
+        where $r_A$ and $r_B$ are the effective radii of the two objects.            
+        Collision frequency also depends on the orbital shell containing the objects and their relative speeds. For a circular orbit, the characteristic orbital speed is
+        
+        \begin{equation}
+            v = \sqrt{\frac{GM_E}{r_i}},
+        \end{equation}
+        
+        where $G$ is the gravitational constant, $M_E$ is Earth's mass, and $r_i$ is the distance from Earth's centre. The relative velocity of two objects is
+        
+        \begin{equation}
+                v_{\text{rel}} = |\vec{v}_A - \vec{v}_B|.
+        \end{equation}
+        
+        This vector expression accounts for orbital direction as well as speed. Objects travelling in opposing directions can have considerably higher relative speeds than objects moving in similar directions.
+
+        We will apply a particle-in-a-box collision model, similar to the approach used in MOCAT-SSEM. Each altitude shell contains active satellites, derelict satellites, and debris. The model checks collisions between each relevant pair of categories, including collisions within the same category. For two distinct populations, the expected collision rate is
+        
+        \begin{equation}           
+            \Gamma_{AB} = \frac{N_A N_B}{V_i} \sigma_{AB} \langle v_{\text{rel}} \rangle,
+        \end{equation}
+        
+        where $N_A$ and $N_B$ are the numbers of objects in the two categories, $V_i$ is the shell volume, and $\langle v_{\text{rel}} \rangle$ is the representative mean relative speed. For collisions within one category, the pair-counting correction gives
+        
+        \begin{equation}
+            \Gamma_{AA} = \frac{N_A(N_A - 1)}{2V_i} \sigma_{AA} \langle v_{\text{rel}} \rangle.
+        \end{equation}
+
+        Instead of calculating every object's trajectory, the Monte Carlo model will sample discrete collision events from these rates. A Poisson distribution is suitable for representing the number of events over a time interval under the assumed independent-event approximation. This is more practical for the large populations and long simulation times involved, although the results depend on modelling choices such as the following:
+        
+        \begin{itemize}
+            \item approximating satellites and debris as spheres;
+            \item treating objects as uniformly distributed within each orbital shell;
+            \item using characteristic velocities or statistical velocity distributions;
+            \item discretizing the orbital environment into shells;
+            \item treating collision events as independent in the Poisson model; and
+            \item choosing an appropriate simulation time step.
+        \end{itemize}
+        
+        Each sampled event will pass information about the colliding object categories to the fragmentation module. The number and sizes of the resulting fragments depend strongly on the collision energy and the physical properties of the colliding objects \parencite{Kaman_citation, ESA_analysis_prediction_citation, Collision_probability_citation}.
+
+        \subsubsection{Collision Fragmentation and Debris Generation}
+\label{sec:fragmentation_theory}
+
+Hypervelocity collisions in low Earth orbit generate clouds of debris fragments that increase the spatial density of orbiting objects and consequently, the probability of subsequent impacts. This is the positive feedback mechanism underlying Kessler syndrome. To model the debris produced by each sampled collision event, the NASA Standard Breakup Model (SBM) of EVOLVE 4.0 is implemented \parencite{NASA_breakup_citation}. Rather than relying on simplified theoretical assumptions, the SBM is fitted to data from hypervelocity impact experiments, including the SOCIT test series, and observed on-orbit breakups such as the Solwind spacecraft collision \parencite{NASA_breakup_citation}. For a given collision, the model specifies the number of fragments, their characteristic length ($L_c$) distribution, and their area-to-mass ratio ($A/m$) distribution, which directly governs how rapidly fragments decay under atmospheric drag \parencite{nasa1998}.
+
+The severity of an impact and the resulting fragmentation are determined by the projectile's specific kinetic energy. The kinetic energy per unit mass of the target is
+\begin{equation}
+    E^* = \frac{m_p v_{\mathrm{rel}}^2}{2 m_t}, \qquad m_t \geq m_p,
+    \label{eq:specific_energy}
+\end{equation}
+where $m_t$ and $m_p$ are the masses of the larger target and smaller projectile respectively, and $v_{\mathrm{rel}}$ is their relative collision speed \parencite{NASA_breakup_citation}. Following the SBM criterion established from ground and orbit breakup tests, collisions with $E^* \geq 40~\mathrm{J/g}$ ($4 \times 10^4~\mathrm{J/kg}$) are classified as catastrophic, meaning both colliding bodies are completely fragmented and their combined mass contributes to the debris cloud \parencite{NASA_breakup_citation,kessler2010}. In contrast, collisions with $E^* < 40~\mathrm{J/g}$ are non-catastrophic, in which only the projectile is fragmented while the target survives with localized cratering damage \parencite{NASA_breakup_citation}. Because orbital relative velocities in LEO are typically $v_{\mathrm{rel}} \approx 10~\mathrm{km/s}$ ($10^4~\mathrm{m/s}$), the catastrophic threshold corresponds to a mass ratio of
+\begin{equation}
+    \frac{m_p}{m_t} = \frac{2\,(4 \times 10^4~\mathrm{J/kg})}{(10^4~\mathrm{m/s})^2} = 8 \times 10^{-4},
+    \label{eq:mass_ratio_threshold}
+\end{equation}
+or a target-to-projectile mass ratio of 1250. Consequently, at typical LEO impact speeds, an object with a mass of only $0.4~\mathrm{kg}$ carries sufficient kinetic energy to catastrophically destroy a $500~\mathrm{kg}$ satellite \parencite{kessler2010}.
+
+Once the type of collision is established, the model assigns a reference mass $M$ (in kilograms) to parameterize the total mass converted into debris. For a catastrophic collision ($E^* \geq 40~\mathrm{J/g}$), both bodies completely shatter and the reference mass is their combined mass $M = m_t + m_p$. For a non-catastrophic impact ($E^* < 40~\mathrm{J/g}$), only the projectile is destroyed while the target is cratered, and the reference mass follows the scaling $M = m_p v_{\mathrm{rel}}^2$, where $v_{\mathrm{rel}}$ is expressed in $\mathrm{km/s}$ \parencite{krisko2011}. Rewriting this expression in terms of the specific impact energy $E^*$ (in $\mathrm{J/kg}$) gives $M/m_t = 2E^*/(10^6~\mathrm{J/kg})$. Because non-catastrophic impacts satisfy $E^* < 4 \times 10^4~\mathrm{J/kg}$, this ratio is bounded by $M/m_t < 0.08$, meaning that a cratered target loses at most 8\% of its mass.
+
+The cumulative number of fragments with characteristic length greater than or equal to $L_c$ is given by the SBM power-law relation
+\begin{equation}
+    N(\geq L_c) = 0.1\, M^{0.75} L_c^{-1.71},
+    \label{eq:sbm_power_law}
+\end{equation}
+where $M$ is in kilograms and $L_c$ is in meters. These units are fixed because the scaling law is a fit rather than a physical law. Differentiating with respect to $L_c$ gives the differential size distribution
+\begin{equation}
+    \left|\frac{dN}{dL_c}\right| = 0.171\, M^{0.75} L_c^{-2.71},
+    \label{eq:sbm_differential}
+\end{equation}
+and the exponent in Eq.~\eqref{eq:sbm_power_law} implies that each tenfold decrease in $L_c$ increases the fragment count by a factor of $10^{1.71} \approx 51$. Therefore small debris dominates the post-impact population by number. Because the SBM power law was validated between $1~\mathrm{mm}$ and $1~\mathrm{m}$, with larger fragments handled separately by mass conservation \parencite{krisko2011}, these bounds motivate the size limits adopted in the simulation. Table~\ref{tab:sbm_examples} illustrates how this scaling behaves for representative catastrophic and non-catastrophic collisions at $10~\mathrm{km/s}$.
+
+\begin{table}[htbp]
+    \centering
+    \caption{SBM predictions for a representative catastrophic and non-catastrophic collision at $10~\mathrm{km/s}$.}
+    \label{tab:sbm_examples}
+    \begin{tabular}{lcccc}
+        \hline
+        Collision & $E^*$ (J/g) & $M$ (kg) & $N(\geq 1~\mathrm{mm})$ & $N(\geq 10~\mathrm{cm})$ \\
+        \hline
+        $500~\mathrm{kg} + 500~\mathrm{kg}$ & $50\,000$ & $1000$ & $2.4 \times 10^6$ & $912$ \\
+        $10~\mathrm{g}$ on $500~\mathrm{kg}$ & $1$ & $1$ & $1.3 \times 10^4$ & $5$ \\
+        \hline
+    \end{tabular}
+\end{table}
+
+In addition to characteristic length, each fragment is assigned an area-to-mass ratio $A/m$, parameterized in logarithmic form as $\chi = \log_{10}(A/m)$. In the SBM, fragments with $L_c \leq 8~\mathrm{cm}$ follow a single normal distribution in $\chi$, whereas larger fragments with $L_c \geq 11~\mathrm{cm}$ follow
+\begin{equation}
+    p(\chi) = \alpha\,\mathcal{N}(\mu_1, \sigma_1) + (1 - \alpha)\,\mathcal{N}(\mu_2, \sigma_2).
+    \label{eq:chi_distribution}
+\end{equation}
+For fragments between $8~\mathrm{cm}$ and $11~\mathrm{cm}$, the small- and large-fragment distributions are linearly blended. The distribution parameters ($\alpha$, $\mu_1$, $\sigma_1$, $\mu_2$, $\sigma_2$, and the small-fragment $\mu$, $\sigma$) are piecewise-linear functions of $\lambda = \log_{10}(L_c)$ \parencite{NASA_breakup_citation}. Once $\chi$ and the fragment's cross-sectional area $A$ (derived from $L_c$) are determined, the corresponding fragment mass is given by $m = A/10^{\chi}$. Because the rate of orbital decay from atmospheric drag scales directly with $A/m$ (Eq. 12), $\chi$ plays a dual role, setting both the mass of each fragment and the timescale over which it remains in orbit.
+
+Finally, mass conservation is not guaranteed by the SBM as published, because sampling fragment counts from the power law and drawing $\chi$ independently can produce a debris cloud whose total mass either exceeds or falls short of the breakup reference mass $M$. A post-sampling correction is therefore required to preserve physical mass balance. In particular, \textcite{krisko2011} recommends supplying any missing mass by adding two to eight large fragments with characteristic lengths above $1~\mathrm{m}$, while trimming excess mass when the sampled cloud is too heavy. The implementation of this mass-conservation procedure is described in Section~\ref{sec:fragmentation_algorithm}.
+        
+        \subsubsection{Atmospheric Drag and Orbital Decay}
+        
+        Atmospheric drag provides a natural way for objects to leave low Earth orbit, but its effect varies considerably with altitude. Even hundreds of kilometres above Earth's surface, satellites and debris encounter a thin upper atmosphere. The drag force is small compared with Earth's gravitational attraction, but it gradually removes orbital energy. An object's orbit shrinks until it reaches denser atmospheric layers, where the descent becomes much faster \parencite{ESA_FAQ_citation, NASA_reentry_citation}.
+        
+        The magnitude of the drag force can be written as
+        
+        \begin{equation}
+            F_D = \frac{1}{2} C_D \rho(h) A v_{\text{rel}}^2,
+        \end{equation}
+        
+        where $C_D$ is the drag coefficient, $\rho(h)$ is atmospheric density at altitude $h$, $A$ is the object's effective area facing the flow, and $v_{\text{rel}}$ is its speed relative to the atmosphere. The object's mass also matters. Under comparable conditions, an object with a larger area-to-mass ratio experiences a greater change in motion than a heavier, more compact object. Consequently, debris in the same altitude shell may have quite different orbital lifetimes \parencite{ESA_mitigation_citation}.
+        
+        We use near-circular orbits as a first approximation to relate drag to altitude loss. The specific orbital energy is $\varepsilon = -\mu/(2a)$, where $\mu = GM_E$ and $a$ is the orbital radius. If the atmosphere is taken as approximately stationary and the drag force acts mainly along the orbital motion, the orbital speed is $v \approx \sqrt{\mu/a}$. Equating the rate of orbital energy loss to the work done by drag gives
+        
+        \begin{equation}
+            \frac{da}{dt} \approx -\frac{C_D A}{m} \rho(h) \sqrt{\mu a}.
+        \end{equation}
+        
+        For a circular orbit, $h \approx a - R_E$, so this relationship gives an estimate of altitude loss. Since our simulation tracks populations rather than exact trajectories, the approximation is appropriate for our planned approach. However, orbital eccentricity, object orientation, atmospheric rotation, and variations in solar activity can all change the actual decay rate.
+        Atmospheric density is a major source of the altitude dependence. It falls rapidly with height, but one exponential profile is not accurate over the entire LEO region. Within a limited range, a local approximation is
+        
+        \begin{equation}
+            \rho(h) = \rho(h_0) \exp\left[-\frac{h - h_0}{H}\right],
+        \end{equation}
+        
+        where $H$ is the local scale height. Because our study spans approximately 350--1200 km, we should not apply a single fixed scale height without evaluating the resulting error. A tabulated density profile or an atmospheric model such as NRLMSISE-00 may be preferable if it remains practical for this project \parencite{ESA_mitigation_citation, NASA_NRLMSIS_citation}. The final atmospheric approximation will be specified once the simulation parameters are settled.
+
+        For the implemented atmospheric decay model, the density was represented by the altitude-dependent power-law approximation
+        \begin{equation}
+        \rho(h)=\rho_0\left(\frac{h_0}{h}\right)^{\alpha},
+        \qquad h_0=200\,\mathrm{km},\quad \alpha=7.235,
+        \end{equation}
+        where the reference density was set to
+        \(\rho_0=2.789\times10^{-10}\,\mathrm{kg\,m^{-3}}\).
+        These parameters are defined in both the standard and optimized core configurations (\texttt{default\_config.py} and \texttt{opt\_config.py} in \texttt{tools.core.config}). Density is evaluated at the midpoint of each orbital shell rather than along individual trajectories. This time-independent approximation does not explicitly account for solar or geomagnetic activity and should not be interpreted as a measured or independently validated thermospheric density profile.
+
+        Using \(a=R_E+h\) in the previously derived orbital decay equation, the magnitude of the altitude loss rate becomes
+        \begin{equation}
+        \left|\frac{dh}{dt}\right|
+        = C_D\frac{A}{m}\rho(h)\sqrt{\mu(R_E+h)}.
+        \end{equation}
+        The reference configuration used \(R_E=6.371\times10^6\,\mathrm{m}\), \(\mu=3.986004418\times10^{14}\,\mathrm{m^3\,s^{-2}}\), and a representative debris drag coefficient of \(C_D=2.2\). The expression applies to different object populations through their respective drag coefficients and area-to-mass ratios. In particular, fragments at the same altitude can undergo different rates of decay even if their characteristic lengths are similar.
+        
+        This difference in drag strength directly affects our research question. Near 350 km, natural removal is generally much more effective than at 1200 km, where debris can persist substantially longer. The model therefore needs to account for debris production through collisions as well as the gradual redistribution and removal of objects through orbital decay. The balance between the two processes may be quite different from one altitude region to another \parencite{NASA_reentry_citation}.
+        
+        \subsubsection{Satellite Populations and Post-Mission Disposal}
+
+        Satellite populations are modelled using a discrete-shell source-sink framework, in which the LEO environment is partitioned into distinct altitude bands \parencite{Nomura_citation}. Within each altitude shell, sources represent new payloads and rocket bodies entering orbit via launches, while sinks represent objects removed through active disposal or natural atmospheric decay. Tracking these competing mechanisms over discrete time steps allows the simulation to capture the long-term evolution of orbital populations.
+
+        To establish realistic initial conditions, the orbital environment is initialized using empirical data from the CelesTrak Satellite Catalog (SATCAT), retrieved on November 24, 2026 \parencite{Celestrak_satcat_citation}, combined with an ESA statistical debris background to account for smaller uncatalogued objects \parencite{esa2026report}. Catalogued payloads, rocket bodies, and debris currently in orbit are categorized by operational status and distributed into their respective altitude shells.
+        
+        Following initialization, orbital populations evolve dynamically as new satellites are launched over time. Because real-world launches are neither uniform in time nor concentrated at a single altitude, launch events are modelled stochastically: for an expected launch rate $\lambda_i$ in altitude shell $i$ over a time step $\Delta t$, the realized number of launches $k_i$ follows a Poisson distribution:
+        
+        \begin{equation}
+            P(K_i = k_i) = \frac{\lambda_i^{k_i} e^{-\lambda_i}}{k_i!}.
+        \end{equation}
+        
+        Using historical SATCAT launch records from 2023 to 2025 (averaging approximately 4,400 satellites per year) as a baseline \parencite{Celestrak_satcat_citation}, the experimental framework evaluates alternative launch trajectories---including constant, linear, moderate, high, and no-launch scenarios---to examine how future launch demand affects orbital stability.
+
+        Active satellites operate for a characteristic service lifetime (set to 15 years in this study) before reaching mission completion and undergoing post-mission disposal (PMD). In LEO, PMD protocols typically involve lowering the spacecraft's orbit to induce atmospheric re-entry, achieved either through autonomous onboard propulsion and navigation or via an external servicer spacecraft that captures and deorbits the satellite \parencite{nasa_deorbit_2026} (CHECK IF THIS IS ACTAULLY PMD).
+        
+        However, disposal manoeuvres are not guaranteed to succeed; subsystem malfunctions or collision damage can leave a retiring spacecraft stranded. This outcome is parameterized by the PMD compliance fraction $f$, representing the probability that a retiring satellite is successfully removed from orbit. Conversely, with probability $1 - f$, disposal fails, and the satellite transitions from the active population into the derelict population within its current altitude shell, where it remains a persistent collision hazard for decades. Varying $f$ across experimental runs enables a direct evaluation of how disposal compliance thresholds govern long-term collision rates and the onset of Kessler syndrome.
+        
+\section{Computational Tools and Model Selection}
+
+Our main computational reference is MOCAT-SSEM, MIT's source-sink evolutionary model. We intend to retain much of its physical and population-based framework while sampling discrete events instead of treating every population change as continuous. MOCAT-pySSEM, an open-source Python implementation of the continuous model, provides both a useful source of documented modelling methods and a reference against which we can compare our ensemble-averaged results.
+
+There are several reasons for choosing this framework. Its source-sink formulation can be adapted to a stochastic implementation without requiring a completely new physical model. It is also substantially less computationally demanding than tracking individual orbits, which is important for repeated simulations over 200 years. Finally, because the existing Python implementation is documented and based on published methods, it offers a practical means of checking whether our implementation behaves reasonably under matching conditions.
+
+The project will use the following computational tools:
+
+\begin{itemize}
+    \item Python: main programming language and simulation environment;
+    \item NumPy: population arrays, random sampling, and numerical calculations;
+    \item SciPy: numerical integration, statistical analysis, and curve fitting;
+    \item Matplotlib: plots of population histories, compliance curves, and uncertainty;
+    \item Pandas: data importing, organization, and formatting;
+    \item CelesTrak: catalogue data for the initial orbital population.
+\end{itemize}
+
+Where possible, we will select parameter values consistent with established models. Other settings will need to be chosen for our particular experiment. The orbital environment parameters include the number of shells, their thickness, and the altitudes being investigated. Fragment size classes also matter. Pieces as small as 1 mm may disable satellite subsystems, although they will not usually cause fragmentation on their own. We plan to distinguish between small and large debris, with the exact class boundaries to be set alongside the fragmentation model.
+Other adjustable parameters include launch rates, satellite operational lifetimes, disposal success rates, collision-avoidance rates, average relative collision speeds, and representative satellite masses and sizes. These will be informed primarily by real-world evidence and the reference model. We will begin with a time step of approximately one month and refine it through convergence testing. If necessary, we may introduce a dynamic time step that responds to debris density and limits the number of population-changing events within one step. This choice has not yet been finalized.
+
+\section{Algorithm Development}
+
+    \subsection{Overall Simulation Architecture}
+
+    The proposed simulation will use a stochastic, multi-shell source-sink structure based on MOCAT-SSEM. We will divide LEO into spherical altitude shells approximately 50 km thick. Each shell will hold three populations: active satellites, derelict satellites, and debris. For each population, the model will store an object count along with representative physical properties.
+    
+        At initialization, the main controller will create the orbital shells and their empty population groups using stored orbital parameters. It will then import and sort the initial CelesTrak catalogue into the relevant altitude bands.
+
+    The simulation will then advance through discrete time steps, processing the following operations in order:
+
+    \begin{enumerate}
+        \item Launches and disposal: New satellites enter their assigned shells. Satellites reaching the end of their missions leave the active population. Those with failed disposal attempts become derelicts; those with successful disposal are removed.
+        \item Collision sampling: Expected collision rates are calculated for relevant population pairs within each shell. The model samples collision events over the time step and temporarily stores the resulting event information.
+        \item Fragmentation: The collision events are processed by the NASA Standard Breakup Model. Colliding bodies are removed or reclassified as appropriate, and newly generated fragments are added to their resulting populations.
+        \item Atmospheric decay: Each shell and object category is assigned an orbital decay rate using representative physical properties. Objects moving downward are removed from their current shell and added to the shell below, or removed from the model if they cross its lower boundary.
+        \item State update: The simulation records time, population changes, collision statistics, and other relevant outputs in a separate history table. If adaptive stepping is used, it also determines the next time-step length before advancing.
+    \end{enumerate}
+    
+    Each process will be implemented as a separate module coordinated by the main simulation controller. At each substep, the controller will call the relevant module, which will read and update the shared simulation state and then return control. This makes it easier to test each physical process individually before running the full model.
+    
+    The modules will first be checked against their underlying equations and expected behaviour. We will then repeat complete simulations under controlled test conditions and compare their mean evolution with the continuous predictions from MOCAT-pySSEM under the same assumptions. This comparison will help us assess whether the stochastic implementation is consistent with the theoretical framework.
+
+    \subsection{Collision Model}
+
+        In order to reduce the computation time, the collision model makes a few assumptions :
+
+        \begin{itemize}
+            \item \textbf{Population-based model rather than individual trajectory propagation} : The simulation tracks the number of objects belonging to each population within each orbital shell instead of calculating the position and velocity of every orbiting object at each timestep. This considerably reduces the computational cost.
+            
+            \item \textbf{Objects assumed to be uniformly distributed throughout their respective orbital shell} : This allows us to calculate collision rates using the average object density without knowing their individual positions.
+            
+            \item \textbf{Collisions restricted to objects belonging to the same shell} : Only objects located within the same altitude shell are considered potential collision partners. Intersections between individual orbital trajectories belonging to different shells are therefore not explicitly modelled.
+            
+            \item \textbf{Effective spherical approximation of orbiting objects :} Regardless of their actual geometry and orientation, orbiting objects are assigned an effective collision radius. This simplifies the calculation of the collision cross-section to $\sigma_{AB}=\pi(r_A+r_B)^2$ by modelling them as spheres.
+            
+            \item \textbf{Representative relative collision velocity assigned to each shell} : Rather than calculating the relative velocity between every possible pair of objects, a representative relative velocity is used when calculating collision rates. In our default configuration, this velocity is set to \(10\ \text{km/s}\) for all shells.
+            
+            \item \textbf{Collision events generated stochastically} : Rather than deterministically establishing whether two specific objects collide based on their trajectories, collision events are randomly sampled according to their calculated collision rates. Consequently, simulations performed under identical physical conditions but with different random seeds can produce different collision histories.
+        \end{itemize}
+
+    The model is built such that a predictive model computing physical quantities feeds into a stochastic model to output collision rates and channels to determine if a collision occurs or not within an orbital shell 
+
+    \subsubsection{Predictive Model}
+
+        This part of the collision model computes the physical quantities required to determine if and where a collision occurs.
+
+        \begin{enumerate}
+            \item \textbf{Identifies the targeted object population}
+
+                As mentioned before, each object population has its own characteristics such as population type (active object, derelict object and debris), an orbital shell index and bin index with its own area-to-mass ratio and length. Identifying the correct targeted population is important as not all populations behave in the same way. However, objects can move between populations. Active and derelict object can move into the debris category following a collision. This is important as the object population are being tracked and will be further updated. This part of the model also excludes empty population, to avoid useless computations and retrieves the population count for each category.
+            
+            \item \textbf{Collision channels}
+
+                A collision channel is defined as a unique combination of two object populations within an orbital shell (e.g., active satellite–derelict satellite or debris–debris). As mentioned earlier, this simulation assumes that object population in different orbital shells do not interact with one and another. The model determines a collision radius, depending on the targeted population. Active and derelict object use their respective characteristic radii provided by the simulation parameters while debris fragments are approximated as objects with circular cross-sections of diameter $L_c$, where $L_c$ is the representative characteristic length of the debris size bin. This length is obtained from the geometric mean of the lower and upper boundaries of the bin. The corresponding cross-sectional area $S_A$ and effective collision radius $r_A$ are therefore given by
+
+                    \begin{equation}
+                    S_A = \frac{\pi L_c^2}{4}
+                    \quad \Rightarrow \quad
+                    r_A = \sqrt{\frac{S_A}{\pi}} = \frac{L_c}{2}.
+                    \end{equation}
+
+                Lastly, the model identifies which of the object population are intereacting. This matters because the object populations are updated differently depending on if the collision happens between objects of the same population category or not. Suppose object population A collides with object population B, the population of the diagonal entries will be updated differently. It is also important to disregard redundant combinations (i.e derelict colliding with Debris is the same as debris colliding with derelict objects).
+
+                \begin{table}[H]
+                    \centering
+                    \renewcommand{\arraystretch}{2.1}
+                    \begin{tabular}{|c|c|c|c|c|}
+                        \hline
+                        \multicolumn{2}{|c|}{} 
+                        & \multicolumn{3}{c|}{\textbf{Population B}} \\ 
+                        \cline{3-5}
+                        \multicolumn{2}{|c|}{} 
+                        & \textbf{Active} & \textbf{Derelict} & \textbf{Debris} \\ 
+                        \hline
+                        \multirow{3}{*}{\rotatebox[origin=c]{90}{\textbf{Population A}}}
+                        & \textbf{Active}   
+                        & $N_A = N_B$ & $N_A \neq N_B$ & $N_A \neq N_B$ \\ 
+                        \cline{2-5}
+                        & \textbf{Derelict} 
+                        & $N_A \neq N_B$ & $N_A = N_B$ & $N_A \neq N_B$ \\ 
+                        \cline{2-5}
+                        & \textbf{Debris}   
+                        & $N_A \neq N_B$ & $N_A \neq N_B$ & $N_A = N_B$ \\ 
+                        \hline
+                    \end{tabular} 
+                    \caption{Possible collision channels between object populations within a given orbital shell.} 
+                    \label{tab:population collision combination} 
+                \end{table}
+            
+            \item \textbf{Collision cross-section}
+
+                The collision cross-section is defined as the effective area within which two objects must approach one another for a collision to occur. It is modeled as a circle whose radius is equal to the sum of both of the radii from the colliding object population. Keeping with our previous example, the collision cross section would be modeled as :
+
+                \begin{equation}
+                    \sigma_{AB} = \pi \left(r_{A} + r_{B}\right)^{2}
+                \end{equation}
+
+                The collision cross-section was chosen to model like so since one of the approximations of this simulation is that the orbiting objects are modeled as hard spheres and object are tracked as points in space but occupy an area surrounding that point that extends around by its radius.
+                
+            \item \textbf{Collision rate coefficient}
+
+                The next step consists of determining the collision rate coefficient $C_{AB}$, defined as the expected number of collisions per unit time for a single pair of objects $A$ and $B$. With the relative velocity magnitude between the two objects defined as $v_{\text{rel}}$ be the relative velocity, object $B$ travels a distance $d$ over a timestep $\Delta t$ relative to object $A$ given by
+
+                \begin{equation}
+                    d = v_{\text{rel}}\Delta t.
+                \end{equation}
+                
+                Taking into account the previously defined collision cross-section $\sigma_{AB}$, the effective volume within which a collision can occur during this time interval corresponds to the volume of a cylinder of cross-sectional area $\sigma_{AB}$ and length $d$ since the cross-section was modeled as a circle such that
+                
+                \begin{equation}
+                    V_{\text{swept}} = \sigma_{AB}v_{\text{rel}}\Delta t.
+                \end{equation}
+                
+                Since objects are assumed to be uniformly distributed throughout their respective orbital shell, the probability of a collision between two objects over a sufficiently small time interval $\Delta t$ can be approximated as the ratio of the swept volume to the total volume of the orbital shell,
+                
+                \begin{equation}
+                    P_{AB}(\Delta t) \simeq \frac{V_{\text{swept}}}{V_{\text{shell}}}
+                    = \frac{\sigma_{AB}v_{\text{rel}}\Delta t}{V_{\text{shell}}}.
+                \end{equation}
+                
+                The collision rate coefficient is therefore obtained by considering the collision probability per unit time in the limit of a small time interval,
+                
+                \begin{equation}
+                    \boxed{C_{AB} = \frac{\sigma_{AB}v_{\text{rel}}}{V_{\text{shell}}}}.
+                \end{equation}
+                
+                Consequently, for a given collision cross-section and relative velocity, increasing the volume of the orbital shell reduces the probability of a collision between two objects, as they are statistically distributed over a larger volume.
+                            
+            \item \textbf{Collision rate of collision channel}
+
+                Object populations will be updated depending on the nature of the colliding population (See table \ref{tab:population collision combination}). The number of collision pair will be computed according to these combinations.
+
+                \begin{itemize}
+                    \item \textbf{Diagnoal entries} (A = B): 
+                    
+                    \begin{equation}
+                        \mathcal{N}_{AA} = \frac{N_{A}\left( N_{A}-1 \right)}{2}
+                    \end{equation}
+
+                    \item \textbf{Off-diagnoal entries} (A $\neq$ B): 
+                    
+                    \begin{equation}
+                        \mathcal{N}_{AB} = N_{A}N_{B}
+                    \end{equation}
+                \end{itemize}
+
+                Each possible individual object pair has an associated collision rate (C$_{AB}$), we multiply this coefficient by the number of possible collision pairs : 
+
+                \begin{equation}
+                    \Gamma_{AB} = \mathcal{N}_{AB} C_{AB} = \mathcal{N}_{AB}\frac{\sigma_{AB}v_{rel}}{V_{shell}}
+                \end{equation}
+
+                The overall collision rate within a given orbital shell is obtained by summing the individual collision rates of all enabled, distinct collision channels.
+
+                    \begin{equation}
+                        \boxed{\Gamma_{\text{tot}}=\sum_{A\leq B}\Gamma_{AB}}
+                    \end{equation}
+
+                The overall collision rate represents the expected number of collisions per unit time within a given orbital shell, accounting for all enabled collision channels. This quantity is subsequently used in the Monte Carlo simulation to determine the waiting time before the next collision event, while the individual collision rates are used to determine which collision channel is responsible for the event.
+            
+        \end{enumerate}
+
+    \subsubsection{Stochastic Model}
+
+        Now that the physical quantities necessary to determine the collision rate have been computed, the next part of the collision model consists of randomly generating collision events using a Monte Carlo approach. While the collision rates provide information regarding how frequently collisions are expected to occur, they do not specify when a collision occurs or which object populations are involved. This is where the stochastic model comes in handy. 
+
+        \begin{enumerate}
+            \item \textbf{Random collision waiting time}
+
+                The previous section of the code identified the objects involved. However, in order for this collision to be considered, it must cross the volume swept ($V_{\text{swept}}$, see section 3.3.1.4) during the currect simulation timestep. 
+                
+                The overall collision rate $\left(\Gamma_{\text{tot}}\right)$ previously computed allows us to determine the average waiting time between two successive collision events within a given orbital shell,
+
+                \begin{equation}
+                    \langle\tau\rangle=\frac{1}{\Gamma_{\text{tot}}}
+                \end{equation}
+
+                However, since collisions are generated stochastically, the waiting time between two successive collisions is not necessarily equal to this average value. Assuming independent collision events and a constant collision rate until the next event, the collisions can be modelled as a Poisson process. Consequently, the waiting time \(\tau\) before the next collision follows an exponential probability density distribution given by
+
+                \begin{equation}
+                    \boxed{p(\tau)=\Gamma_{\text{tot}}e^{-\Gamma_{\text{tot}}\tau}} \hspace{0.6cm} \tau\geq 0
+                \end{equation}
+          
+                The waiting time is randomly sampled from this distribution. Consequently, orbital shells characterized by higher collision rates will, on average, have shorter waiting times between successive collisions. The model must then verify whether the generated collision occurs within the current simulation time step $\left(\Delta t\right)$. To do so, the randomly generated waiting time is added to the time already elapsed within the current time step and compared to determine if the waiting time is superior to the simulation timestep. If it is inferior, the collision is recorded and if it's superior, the collision is diregarded. This process allows multiple collision events to be generated within a single simulation time step.
+            
+            \item \textbf{Random selection of the collision channel}
+
+                Once the occurrence of a collision within an orbital shell has been established, the model must determine which object populations are involved in the collision. Since each collision channel has its own associated collision rate \(\Gamma_{AB}\), previously defined in equation (9), the collision channels are not necessarily equally probable. The probability that a collision occurring within a given orbital shell involves object populations \(A\) and \(B\) is obtained by normalizing the individual collision channel rate by the overall collision rate,
+                
+                \begin{equation}
+                    \boxed{P_{AB}=\frac{\Gamma_{AB}}{\Gamma_{\text{tot}}}}
+                \end{equation}
+
+                such that
+
+                \begin{equation*}
+                    \sum_{A\leq B}P_{AB}=1
+                \end{equation*}
+                
+                The model then generates a uniformly distributed random number $\alpha\in[0,1]$. The interval is subdivided according to the cumulative probabilities of the different collision channels, with each subinterval having a length proportional to its corresponding collision rate. 
+                
+                \begin{figure}[H]
+                    \centering
+                    \includegraphics[width=0.9\linewidth]{Pictures/random_number_collision.png}
+                    \vspace{-0.6cm}
+                    \caption{Collision Channel Sampling Example}
+                    \label{fig:random collision generator}
+                \end{figure}
+                
+                The collision channel whose cumulative probability interval contains the randomly generated number is selected. Consequently, collision channels characterized by higher collision rates occupy larger intervals and are therefore more likely to be selected. The selected collision event can then be communicated to the fragmentation model, allowing the colliding object populations and the resulting debris populations to be updated accordingly.
+                            
+            \item \textbf{Implementation of collision avoidance}
+
+                Contrary to derelict satellites and debris fragments, active satellites can perform orbital manoeuvres to avoid collisions with tracked objects. Consequently, the previously computed collision rates do not account for the ability of active satellites to prevent potential collisions.
+                
+                In order to account for this phenomenon without explicitly modelling the trajectories and avoidance manoeuvres of individual satellites, the collision model makes the following assumptions:
+
+                \begin{itemize}
+                    \item Active–active collisions: Collisions between two active satellites are assumed to be systematically avoided.
+                    \item Active–inactive collisions: The probability of successfully avoiding a collision depends on the size of the inactive object. Larger objects are assumed to be easier to track and therefore easier to avoid.
+                    \item Inactive–inactive collisions: Collisions between derelict satellites and/or debris fragments cannot be actively avoided.
+                \end{itemize}
+
+                To account for collision avoidance, each collision channel rate is weighted by its corresponding probability of unsuccessful avoidance. With $\left(P_{\text{avoid},AB}\right)$ defined as the probability of successfully avoiding a collision between object populations A and B, the effective collision rate is given by
+                
+                \begin{equation}
+                    \boxed{\Gamma_{AB}^{\text{eff}}=\Gamma_{AB}(1-P_{\text{avoid},AB})}
+                \end{equation}
+
+                Two limiting cases can be identified:
+
+                \begin{itemize}
+                    \item Perfect collision avoidance:
+
+                    \begin{equation}
+                        P_{\text{avoid},AB}=1\quad\Rightarrow\quad\Gamma_{AB}^{\text{eff}}=0
+                    \end{equation}
+
+                    \item Absence of collision avoidance:
+
+                    \begin{equation}
+                        P_{\text{avoid},AB}=0\quad\Rightarrow\quad\Gamma_{AB}^{\text{eff}}=\Gamma_{AB}
+                    \end{equation}   
+
+                \end{itemize}
+                
+                The overall effective collision rate within a given orbital shell is therefore given by
+                
+                \begin{equation}
+                    \boxed{
+                \Gamma_{\text{tot}}^{\text{eff}}=\sum_{A\leq B}\Gamma_{AB}^{\text{eff}}}
+                \end{equation}
+                
+                
+                
+                These effective collision rates are used in the Monte Carlo sampling process both to generate the random collision waiting time and to select the collision channel. Consequently, collision avoidance influences both the frequency of collision events and the relative probability of selecting each collision channel.
+            
+            
+        \end{enumerate}
+    
+\subsection{Fragmentation Model}
+\label{sec:fragmentation_model}
+
+\subsubsection{Fragmentation Algorithm}
+\label{sec:fragmentation_algorithm}
+
+At each simulation time step, the fragmentation module reads the collision tallies in each orbital shell, which is grouped by colliding population pairs. Because earlier collision pairs within the same time step may already have destroyed some of the participating objects, the module first checks the current object counts in the shell and caps the number of events to those that can still physically occur. Each remaining collision is then classified by impact severity. Using the shell's relative collision speed and the mean tracked mass of each colliding entity (the total mass of its population cell divided by the number of objects in it), the module designates the heavier object as the target ($m_t$) and the lighter object as the projectile ($m_p$), and computes the specific kinetic energy $E^* = \frac{1}{2} m_p v_{\mathrm{rel}}^2 / m_t$. Comparing $E^*$ against the $40~\mathrm{J/g}$ ($40\,000~\mathrm{J/kg}$) threshold determines the breakup severity and sets the reference mass $M$ following Section~\ref{sec:fragmentation_theory}.
+
+To sample fragment sizes, the code evaluates the expected fragment count in each length bin $[L_i, L_{i+1}]$ as $N_i = N(\geq L_i) - N(\geq L_{i+1})$ using the SBM power law. The power law is truncated at $1~\mathrm{m}$ or at the characteristic length of the larger parent object (whichever is smaller) so that no fragment exceeds either the SBM upper bound or its parent's size. The total expected fragment count across all allowed bins is rounded stochastically, taking either the floor or ceiling with probability equal to the fractional part, so that the expected total remains exact. Then the count is distributed across the length bins with a multinomial draw. Each length bin is then partitioned into area-to-mass ($\chi = \log_{10}(A/m)$) bins using a second multinomial draw against a conditional probability $P(\chi \text{ bin} \mid L_c \text{ bin})$, which averages the SBM $\chi$ distribution over five log-spaced sub-intervals per length bin. Any probability mass falling outside the grid's $\chi$ boundaries is placed into the outermost end bins rather than being discarded. Every fragment in a given cell is assigned the same representative mass, $m = (\pi L_c^2/4)/(A/m)$, evaluated at the centers of its length and area-to-mass bins.
+
+Because random sampling from the power law and $\chi$ distribution does not automatically conserve mass, the script applies a mass-conservation correction for each event against the breakup mass budget. If a sampled fragment cloud outweighs the mass budget, fragments are removed starting from the heaviest $(L_c, \chi)$ histogram cells until the total cloud mass is at or below the budget. If the cloud is then lighter than the mass budget, either as sampled or because fragments were removed, the module identifies the largest allowed length bin (still capped at the larger parent's size) whose sampled fragment mass does not exceed the missing mass. It then adds a number of fragments equal to the missing mass divided by that fragment mass, rounded stochastically to an integer so that the expected added mass equals the missing mass. As a result, mass is conserved on average across breakups rather than in every individual event. Unlike the model of \textcite{krisko2011}, which recommends adding two to eight fragments larger than $1~\mathrm{m}$, the fragments added here may be smaller than $1~\mathrm{m}$ and their count is not fixed to a preset range.
+
+Finally, the module updates all affected populations in the shell. For catastrophic collisions, both the target and projectile are removed and for non-catastrophic collisions, only the projectile is removed. Then all newly generated fragments are added to the debris histogram in the same shell (as velocity kicks $\Delta v$ are not modeled). If a non-catastrophic collision strikes an active satellite, the satellite is disabled and converted into a derelict with probability $1.0$, regardless of projectile size. The mass excavated from the target, equal to the total mass of the ejected fragments minus the projectile mass, is then subtracted from the total mass tracked for the target's population. A cratered debris object therefore remains in its original $(L_c, \chi)$ cell, but the mean mass of that cell decreases. The settings used are listed in Table~\ref{tab:fragmentation_settings}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Fragmentation module settings.}
+    \label{tab:fragmentation_settings}
+    \begin{tabular}{lc}
+        \hline
+        Setting & Value \\
+        \hline
+        Catastrophic threshold & $40~\mathrm{J/g}$ ($40\,000~\mathrm{J/kg}$) \\
+        Coefficient, mass exponent, length exponent & $0.1$, $0.75$, $-1.71$ \\
+        Power-law upper limit & $1~\mathrm{m}$ \\
+        Probability that a hit disables an active satellite & $1.0$, any projectile size \\
+        Mass conservation and parent-size limit & True \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\subsubsection{Verification of Fragmentation Algorithm}
+\label{sec:fragmentation_verification}
+
+The verification code (\texttt{verify\_fragmentation.py}) checks that the optimized fragmentation module used in the simulation accurately reproduces the NASA Standard Breakup Model (SBM) as specified, whereas the validation of the SBM against physical experiments and on-orbit breakups was established by \textcite{NASA_breakup_citation}. Except where noted, all verification tests use 16 log-spaced length bins spanning $1~\mathrm{mm}$ to $10~\mathrm{m}$ and 10 log-spaced area-to-mass ($A/m$) bins spanning $10^{-3}$ to $10~\mathrm{m^2/kg}$, repeated across 200 independent random seeds. These test bins use the same log-spaced structure as the production simulation, but with a finer resolution than the full simulation grid, which uses 5 length bins from $1~\mathrm{mm}$ to $100~\mathrm{m}$ and 4 area-to-mass bins over the same $A/m$ range. The tests also compute fragment masses with the SBM area relation \parencite{NASA_breakup_citation}, whereas the simulation uses the circular area $\pi L_c^2/4$, which is about 41\% larger.
+
+\paragraph{Size Distribution}
+To isolate the power-law algorithm from the $1~\mathrm{m}$ upper cutoff and mass-conservation adjustments, 200 independent breakups (one per seed) were sampled for each of three reference masses $M = 10$, $100$, and $1000~\mathrm{kg}$. This was done with both the parent-size cap and mass conservation disabled and the power-law upper limit raised to $1000~\mathrm{m}$. As shown in Figure~\ref{fig:verification_sampling}(a), the sampled cumulative fragment counts $N(\geq L_c)$ follow the SBM scaling law across more than six orders of magnitude. The totals at $L_c \geq 1~\mathrm{mm}$ ($75\,858$, $426\,579$, and $2\,398\,833$ fragments for $10$, $100$, and $1000~\mathrm{kg}$, respectively) are fixed by the algorithm up to the rounding of one fragment, so the test is how those fragments are distributed across sizes. Across roughly 40 tested bins (with at least one fragment), the largest deviation from theory is $3.0$ standard errors (at $M = 100~\mathrm{kg}$), which fell to about 1 standard error when re-tested with $10\,000$ new seeds. This confirms that the deviation is consistent with random sampling fluctuations. Relative scatter increases at larger $L_c$ because fewer large fragments are generated per breakup, increasing Poisson counting variance.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{Pictures/verification_sampling.png}
+    \caption{Verification of the fragment sampling over 200 random seeds. (a) Cumulative fragment size distribution $N(\geq L_c)$ (top) and simulation-to-SBM ratio (bottom) for $M = 10$, $100$, and $1000~\mathrm{kg}$. Points and error bars show the mean and standard deviation between seeds. Solid curves show $N(\geq L_c) - N(\geq 10~\mathrm{m})$, which turn downward near the $10~\mathrm{m}$ upper edge of the grid. (b) Fitted power-law exponents for $1000~\mathrm{kg}$ breakups with $L_c \geq 1~\mathrm{cm}$. (c)--(e) Sampled $\chi = \log_{10}(A/m)$ densities compared with the SBM $p(\chi)$ in three length ranges ($200\,000$ fragments each). Error bars are $\sqrt{N}$ counting uncertainties, and the end bins include the tails beyond the $[-3.0, 1.0]$ grid.}
+    \label{fig:verification_sampling}
+\end{figure}
+
+\paragraph{Power-Law Exponent}
+To verify the power-law slope directly, a maximum likelihood estimation (MLE) rather than an ordinary least-squares fit on a log-log cumulative plot was used. This is because cumulative bin counts are statistically correlated and make least-squares uncertainty estimates unreliable. This test uses a dedicated continuous-length sampler (\texttt{generate\_fragment\_length}) that draws individual fragment lengths with inverse-transform sampling for a $1000~\mathrm{kg}$ breakup (two $500~\mathrm{kg}$ objects) with $L_{\min} = 0.01~\mathrm{m}$ ($1~\mathrm{cm}$) and a large upper bound ($10^4~\mathrm{m}$ to avoid truncation). For a power-law probability density
+\begin{equation}
+    p(L) = b\, L_{\min}^{b}\, L^{-(b+1)}, \qquad L \geq L_{\min},
+    \label{eq:power_law_pdf}
+\end{equation}
+the log-likelihood over $n$ independent fragments $L_i$ is
+\begin{equation}
+    \ln \mathcal{L} = n \ln b + n b \ln L_{\min} - (b+1) \sum_{i=1}^{n} \ln L_i.
+    \label{eq:log_likelihood}
+\end{equation}
+Setting $d(\ln \mathcal{L})/db = 0$ gives an MLE estimator and its standard error:
+\begin{equation}
+    \hat{b} = \frac{n}{\sum_{i=1}^{n} \ln(L_i/L_{\min})}, \qquad \sigma_b \approx \frac{b}{\sqrt{n}}.
+    \label{eq:mle_exponent}
+\end{equation}
+Across 200 seeds (with $n \approx 47\,000$ fragments per breakup), the measured mean exponent is $\hat{b} = 1.7101 \pm 0.0005$ (Figure~\ref{fig:verification_sampling}(b)), which lies within $0.2$ standard errors of the NASA SBM value of $1.71$, with an observed standard deviation between seeds of $0.0076$, closely matching the theoretical $b/\sqrt{n} = 0.0079$.
+
+\paragraph{Area-to-Mass Ratio}
+To verify the sampling of area-to-mass ratios, $200\,000$ sampled fragments ($1000$ fragments per seed across 200 seeds) in each of three representative size ranges were compared to a separately coded implementation of the NASA SBM probability density $p(\chi)$, where $\chi = \log_{10}(A/m)$. Using 40 uniform $\chi$ bins spanning $[-3.0, 1.0]$ (corresponding to $A/m$ from $10^{-3}$ to $10~\mathrm{m^2/kg}$), the three tested length ranges ($1$--$2~\mathrm{cm}$, $8$--$11~\mathrm{cm}$, and $50$--$100~\mathrm{cm}$) span the small-fragment single-Gaussian model, the linear bridging region, and the large-fragment bimodal model respectively. For each range, the reference $p(\chi)$ was averaged across the length bin using $L^{-1.71}$ number weighting, and chi-squared goodness-of-fit tests (including all bins with at least 10 expected fragments) alongside maximum cumulative distribution function (CDF) differences were calculated, as listed in Table~\ref{tab:chi_results}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Agreement between sampled $\chi$ values and the SBM distribution.}
+    \label{tab:chi_results}
+    \begin{tabular}{lcc}
+        \hline
+        $L_c$ range & $\chi^2$/dof & Largest CDF difference \\
+        \hline
+        $1$--$2~\mathrm{cm}$ & $26.8/28$ & $0.0017$ \\
+        $8$--$11~\mathrm{cm}$ & $36.2/39$ & $0.0017$ \\
+        $50$--$100~\mathrm{cm}$ & $44.5/32$ & $0.0019$ \\
+        \hline
+    \end{tabular}
+\end{table}
+
+All three distributions agree with the theoretical SBM curves at the 5\% significance level, with the $50$--$100~\mathrm{cm}$ range showing the weakest agreement ($p \approx 0.07$). Visually, Figures~\ref{fig:verification_sampling}(c)--(e) clearly reproduce the expected physical features of the model. These are the single peak at $1$--$2~\mathrm{cm}$, the blended transition at $8$--$11~\mathrm{cm}$, and the characteristic double peak at $50$--$100~\mathrm{cm}$.
+
+\paragraph{Catastrophic Threshold}
+To verify that the module accurately switches breakup regimes at the $40~\mathrm{J/g}$ specific-energy threshold, a series of controlled impacts in which projectiles of varying mass struck a $500~\mathrm{kg}$ active satellite at $v_{\mathrm{rel}} = 10~\mathrm{km/s}$ were run. Thirteen specific energies $E^*$ spanning $2$ to $400~\mathrm{J/g}$ were tested across 50 random seeds each, for a total of 650 simulated collisions. Every single one of the 650 outcomes matched the expected SBM classification without error. Below $40~\mathrm{J/g}$, the target survived as a cratered derelict, whereas at or above $40~\mathrm{J/g}$, both bodies were completely destroyed. Across all 13 energies, the mean total fragment mass agreed with the expected reference mass $M$ within $0.3\%$. As shown in Figure~\ref{fig:verification_energy_mass}(a), crossing $40~\mathrm{J/g}$ produces a sharp discontinuity in the breakup mass.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{Pictures/verification_energy_mass.png}
+    \caption{Verification of the breakup mass. (a) Total fragment mass as a function of specific energy $E^*$ for projectiles striking a $500~\mathrm{kg}$ satellite at $10~\mathrm{km/s}$. Points show the mean of 50 seeds and solid lines show the expected reference mass $M$. (b) Ratio of fragment mass to $M$ for 200 individual breakups per case, with the mass correction enabled. Black squares show the mean and its standard error.}
+    \label{fig:verification_energy_mass}
+\end{figure}
+
+\paragraph{Mass Conservation}
+Finally, the mass-conservation procedure was verified over 200 random seeds for both catastrophic and non-catastrophic collisions (Figure~\ref{fig:verification_energy_mass}(b)). With mass conservation enabled, the mean ratio of total fragment mass to $M$ is $1.0011 \pm 0.0012$ for catastrophic breakups and $0.9975 \pm 0.0015$ for non-catastrophic breakups, consistent with mass conservation on average. Individual breakups vary between roughly $0.87$ and $1.10$ (with a seed-to-seed standard deviation of $0.02$) because the missing-mass addition rounds the number of added large fragments stochastically to an integer.
+
+The effect of the correction on the fragment population was then measured with 2000 seeds, using both the verification setup and the length bins, area-to-mass bins, representative masses, and satellite size of the full simulation. The results are listed in Table~\ref{tab:mass_correction}. With the verification setup, the correction barely changes the number of fragments larger than $10~\mathrm{cm}$ in a catastrophic breakup and lowers it from $5.1$ to $3.5$ when a $10~\mathrm{g}$ projectile strikes a $500~\mathrm{kg}$ satellite. With the simulation setup, the same quantity falls by 14\% for the catastrophic breakup and to nearly zero for the $10~\mathrm{g}$ impact.
+
+This difference arises because the simulation assigns fragments masses that are too large on average. The geometric centre of a bin spanning a full decade in length overestimates the mean $L_c^2$ of its fragments by a factor of about $1.75$, since most of them lie near the lower edge, and the circular area adds a further 41\%. The uncorrected clouds are therefore too heavy, and the correction removes the heaviest fragments first. In the simulation, fragments smaller than $10~\mathrm{cm}$ alone have an expected mass of about $1.55\,M^{0.75}$ (in kilograms), which exceeds the entire budget $M$ when $M$ is below about $5.8~\mathrm{kg}$. At $10~\mathrm{km/s}$, this corresponds to projectiles lighter than about $58~\mathrm{g}$, for which almost no fragments larger than $10~\mathrm{cm}$ survive the correction.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Effect of the mass correction on the mean fragment mass and on the number of fragments larger than $10~\mathrm{cm}$ per breakup (2000 seeds). With the correction enabled, the mean mass ratio is $1.000$ in all four cases.}
+    \label{tab:mass_correction}
+    \begin{tabular}{llccc}
+        \hline
+        Setup & Collision & Mass$/M$ & \multicolumn{2}{c}{$N(\geq 10~\mathrm{cm})$} \\
+         & & uncorrected & uncorrected & corrected \\
+        \hline
+        Verification & $500~\mathrm{kg} + 500~\mathrm{kg}$ & $1.04$ & $893$ & $896$ \\
+        Verification & $10~\mathrm{g}$ on $500~\mathrm{kg}$ & $6.1 \pm 0.2$ & $5.1$ & $3.5$ \\
+        Simulation & $500~\mathrm{kg} + 500~\mathrm{kg}$ & $2.08$ & $894$ & $769$ \\
+        Simulation & $10~\mathrm{g}$ on $500~\mathrm{kg}$ & $11.8 \pm 0.3$ & $5.0$ & $< 0.03$ \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\paragraph{Population Updates}
+To verify that \texttt{step()} updates all population arrays and tallies correctly, eight test cases were run on the simulation's own \texttt{SimulationState} class, filled with a small number of objects, producing 16 pass/fail checks that all passed. These checks confirm that catastrophic collisions remove both parent objects, place every generated fragment into the collision shell without modifying the collision module's step tally, and handle same-class collisions (such as two derelicts) properly. They also verify that non-catastrophic impacts destroy only the projectile, convert hit active satellites into derelicts of the same age (while leaving them active when the disable probability is set to zero), leave cratered derelicts and debris in place, and skip events that exceed the number of available objects. For cratered satellites and debris, the total mass of the state before and after the collision agrees to within floating-point precision, confirming that the ejected mass is removed from the target population. These tests use the real state class but do not run the collision, drag, or source-sink modules, so they verify the fragmentation module rather than its interaction with the rest of the simulation.
+
+\subsubsection{Assumptions and Limitations}
+\label{sec:fragmentation_limitations}
+
+First, all generated fragments are deposited directly into the altitude shell where the collision occurred, rather than receiving orbital velocity kicks. In the full NASA Standard Breakup Model, collision fragment ejection speeds follow a log-normal distribution in which $\log_{10}(\Delta v)$, with $\Delta v$ in $\mathrm{m/s}$, has a mean of $0.9\chi + 2.9$. For a typical fragment with $A/m = 0.1~\mathrm{m^2/kg}$ ($\chi = -1$), this gives a median $\Delta v$ of $100~\mathrm{m/s}$ \parencite{nasa1998}. Applied along the velocity vector in a circular orbit at $550~\mathrm{km}$ altitude, the change in semi-major axis is $\Delta a \approx 2a\Delta v/v \approx 180~\mathrm{km}$, which spans three to four of the $50~\mathrm{km}$ altitude shells. Omitting $\Delta v$ therefore overestimates debris density in the collision shell immediately after a breakup and neglects spreading, leaving inter-shell transport solely to atmospheric drag.
+
+Second, every non-catastrophic impact on an active satellite disables it and converts it into a derelict with probability $1.0$, regardless of projectile size, even down to $1~\mathrm{mm}$ debris. This represents a worst-case assumption that likely overestimates the derelict satellite population compared to real spacecraft, which may survive or retain partial control after tiny impacts.
+
+Third, all active and derelict satellites start with the same representative mass ($500~\mathrm{kg}$) rather than an explicit mass distribution. This simplification directly sets the breakup reference mass $M$ and the projectile mass needed to reach the $40~\mathrm{J/g}$ catastrophic threshold for satellite collisions. Additionally, mass lost to cratering is tracked only as a total for each population cell, so individual impact histories are not followed and later collisions use the mean mass of the population.
+
+While the NASA SBM defines distinct area-to-mass ratio ($\chi$) distributions for spacecraft breakups and rocket-body breakups \parencite{nasa1998}, this code's implementation applies the spacecraft $\chi$ distribution universally to all fragmentation events, including rocket bodies.
+
+The coarse length grid and circular fragment area also limit how well large fragments are represented. As shown in Table~\ref{tab:mass_correction}, after the mass correction the simulation produces about 14\% fewer fragments larger than $10~\mathrm{cm}$ than the SBM predicts for a $1000~\mathrm{kg}$ catastrophic breakup, and almost none for a $1~\mathrm{kg}$ non-catastrophic breakup, where the SBM predicts about five. The simulation therefore underestimates the trackable debris produced by collisions, most strongly for small impacts. The total number of fragments larger than $1~\mathrm{mm}$ changes by only about 1\% or less.
+
+Because the SBM fragment count scales as $N(\geq L_c) \propto L_c^{-1.71}$, total debris numbers are dominated by the smallest tracked fragments. Extending or raising the $1~\mathrm{mm}$ minimum length cutoff therefore alters total debris counts substantially, making absolute population totals strongly dependent on this boundary.
+
+    \subsection{Population and Disposal Model}
+
+    This module implements the discrete, stochastic source--sink mechanism that governs object entry, aging, and post-mission disposal (PMD) across the 36 altitude shells ($200\text{--}2000\text{ km}$, $\Delta h = 50\text{ km}$). Extending the continuous MOCAT-SSEM framework, the simulation tracks shared integer histograms for active satellites $S_{i,a}$, derelict satellites $D_{i,a}$, and debris $F_{i,\ell,q}$ (indexed by altitude shell $i$, 1-year age bin $a$, fragment length bin $\ell$, and area-to-mass ratio bin $q$), alongside parallel arrays storing total bin mass.
+
+        \subsubsection{Initialization and Data Interpretation}
+        
+        At the start of a run, the data interpreter module parses empirical orbital records from the CelesTrak Satellite Catalog (\texttt{SATCAT.csv}, retrieved November 24, 2026) \cite{kelso_satcat} combined with an ESA statistical debris background to populate uncatalogued small-debris bins \cite{esa_stats_2026}. Catalogued entries are filtered by \texttt{OBJECT\_TYPE} (payloads, rocket bodies, and debris) and \texttt{OPS\_STATUS\_CODE}: objects flagged as decayed (\texttt{D}) are discarded, operational payloads are assigned to $S_{i,a}$, and rocket bodies along with payloads bearing blank status codes are conservatively initialized as inactive derelicts in $D_{i,a}$. The initializer function (\texttt{build\_state}) accepts global grid parameters, configuration paths, and a run seed to return a unified \texttt{SimulationState} object containing initial counts, masses, and persistent random number streams.
+
+        \subsubsection{Timestep Execution Workflow}
+        
+        At each discrete timestep $\Delta t$, the source--sink module updates the shared state in place prior to collision sampling through a three-stage sequence:
+        
+        \begin{enumerate}
+            \item \textbf{Stochastic Satellite Launches:} Calibrated against 2023--2025 SATCAT launch records (averaging $\approx 4,400\text{ satellites/year}$), the module computes the expected launch count $\lambda_i$ for each shell $i$ over $\Delta t$ according to the selected growth profile (linear by default, with constant, moderate, high, and no-launch modes supported). Realized launches are sampled via $K_i \sim \mathrm{Poisson}(\lambda_i)$ and added to the $a = 0$ age bin of $S_{i,0}$.
+            
+            \item \textbf{Satellite Aging and Retirement:} Active satellites advance through 1-year age bins as simulation time progresses. Once an active satellite reaches the fixed operational service lifetime of $15\text{ years}$, it is flagged for decommissioning, yielding $R_i$ retiring satellites in shell $i$.
+            
+            \item \textbf{Post-Mission Disposal (PMD):} For a given PMD compliance fraction $f \in [0, 1]$, the number of successful disposals $D_i$ in shell $i$ is sampled from a Binomial distribution:
+            
+            \begin{equation}
+                D_i \sim \mathrm{Binomial}(R_i, f).
+            \end{equation}
+            
+            To maintain computational efficiency over multi-decade horizons, successful deorbit manoeuvres are treated as instantaneous removals from the simulation rather than explicitly integrating re-entry trajectories. The remaining $R_i - D_i$ retiring satellites experience disposal failure and transfer directly from $S_{i,15}$ into the derelict population $D_{i,a}$ within the same altitude shell.
+        \end{enumerate}
+
+        \subsubsection{Module Interface and Verification}
+        
+        The source--sink update function accepts the current \texttt{SimulationState}, timestep $\Delta t$, launch-scenario configuration, compliance fraction $f$, and module-specific random stream, outputting updated population and mass arrays directly to \texttt{SimulationState} without cross-module side effects. Correctness is verified through unit tests and deterministic seed checks:
+
+        \begin{itemize}
+            \item \textbf{Boundary Compliance:} Confirming that $f = 1$ removes $100\%$ of retiring satellites ($D_i = R_i$), $f = 0$ converts all retiring satellites into derelicts ($D_i = 0$), and the no-launch mode adds zero payloads ($K_i = 0$).
+            \item \textbf{Mass and Count Conservation:} Verifying that total object counts and masses are strictly conserved across aging and failed-PMD transitions, and that ensemble-averaged launch and retirement rates match analytical expectations ($\langle K_i \rangle = \lambda_i$ and $\langle D_i \rangle = f R_i$) as well as continuous MOCAT-pySSEM reference trajectories.
+        \end{itemize}
+    
+            \begin{enumerate}
+                \item Satellite launches: The code checks the launches scheduled or represented for the current time step. When new satellites are launched, they are added to the active population in the altitude shell corresponding to their launch orbit.
+                \item Mission completion: The code checks whether any active satellites in each altitude band have reached the end of their operational lifetimes. These satellites are flagged for decommissioning and passed to the disposal process.
+                \item Post-mission disposal: For each retiring satellite, the code samples a disposal outcome using the selected compliance fraction $f$. A successful disposal removes the satellite from the simulation, representing its eventual safe reentry and destruction in Earth's atmosphere. An unsuccessful disposal, with probability $1 - f$, leaves the satellite in its original shell but transfers it from the active satellite population to the derelict population. This is done by subtracting it from the active count and adding it to the derelict count.
+            \end{enumerate}
+    
+            The updated population data, including the numbers of active and derelict satellites, will then be passed to the collision module. This ensures that the collision calculations use the populations remaining after launches, mission completion, and disposal outcomes have been accounted for.
+    
+    \subsection{Atmospheric Decay Model}
+    
+Atmospheric decay was implemented as a stochastic population-transfer process operating on the shared simulation state after launches, disposal, collisions, and fragmentation. The altitude grid consists of 36 shells extending from 200 to 2000~km, each 50~km thick. Instead of integrating the orbit of every object, the module computes representative decay rates for the populations within each shell.
+
+\paragraph{Decay rate and transition probability.}
+At each timestep, the module reads the shell edges, computes their midpoints and widths, and obtains the prescribed atmospheric density for each midpoint. Active and derelict satellites use representative satellite drag areas, masses, and drag coefficients. For debris, the module evaluates the area-to-mass ratio for each characteristic-length and area-to-mass bin using the representative properties available in the state. The characteristic residence time for a shell of width \(\Delta h_i\) is estimated from the decay rate introduced in Section~\ref{sec:eshaal_drag_theory}:
+\begin{equation}
+    \tau_i=\frac{\Delta h_i}{|dh_i/dt|}.
+\end{equation}
+Approximating departure as a memoryless process with a constant rate \(1/\tau_i\) during one timestep gives
+\begin{equation}
+    p_i=1-\exp\left(-\frac{\Delta t}{\tau_i}\right).
+\end{equation}
+For \(\Delta t\ll\tau_i\), this approaches \(\Delta t/\tau_i\); unlike the linear approximation, the exponential form remains bounded between zero and one. In the reference Python implementation, the probability is calculated using
+\texttt{-np.expm1(-abs(rate)*dt/width)}, which reduces cancellation error for very small probabilities and avoids explicit division by zero when the decay rate vanishes.
+
+\paragraph{Monte Carlo sampling and population updates.}
+Given the finite number \(N_i\) of objects in a particular shell and property bin, the number of departures is sampled as
+\begin{equation}
+    K_i\sim\operatorname{Binomial}(N_i,p_i),
+    \qquad
+    \mathbb{E}[K_i]=N_i p_i,\quad
+    \operatorname{Var}(K_i)=N_i p_i(1-p_i).
+\end{equation}
+The binomial distribution is appropriate because each object in a bin has two possible outcomes during a timestep: remain in the current shell or transfer downwards. Unlike an unconstrained Poisson count, it cannot select more objects than are present.
+
+All departures are sampled from the populations at the beginning of the atmospheric update. The state is then updated starting with the lowest shell so that arriving objects are not sampled again during the same timestep. For a given population bin, the count update is
+\begin{equation}
+    N_i^{\mathrm{new}}=N_i-K_i+K_{i+1},
+\end{equation}
+with no incoming transfer above the highest shell. Objects leaving the lowest shell are removed from the simulation and interpreted as eventual natural reentry; their final descent and destruction are not individually propagated. Satellite ages and debris length and area-to-mass indices are preserved during transfers. Summing over all shells yields the conservation identity
+\begin{equation}
+    \sum_i N_i^{\mathrm{new}}=\sum_i N_i-K_0.
+\end{equation}
+This identity applies to the atmospheric step alone, independently of population creation and removal in other modules.
+
+\paragraph{Software implementation.}
+The reference implementation is located in \texttt{tools.atmosphere.atmosphere}. The \texttt{AtmosphereModule} constructor receives the module configuration, including the gravitational parameter, Earth radius, and representative debris drag coefficient. Both the standard and optimized core configurations select this same atmospheric module. The main routines and their interfaces are summarized below.
+
+\smallskip
+{\small
+\begin{tabular}{@{}p{0.28\linewidth}p{0.34\linewidth}p{0.29\linewidth}@{}}
+\toprule
+\textbf{Routine} & \textbf{Inputs} & \textbf{Output} \\
+\midrule
+\texttt{decay\_rate} & Altitude, density, area-to-mass ratio, drag coefficient & Signed altitude loss rate (m/s) \\
+\texttt{transition\_}\newline\texttt{probability} & Physical parameters, shell width, timestep & Departure probability \\
+\texttt{step} & Current \texttt{SimulationState} & In-place population update and removal tally \\
+\bottomrule
+\end{tabular}
+}
+
+\smallskip
+NumPy array operations evaluate the probabilities for the relevant shell and property bins, while the atmospheric random-number stream supplied by the simulation state is used for binomial draws. The shared state transfer and removal methods update populations in place; \texttt{step} returns no value and the number removed is stored in \texttt{removed\_this\_step}. This modular structure separates atmospheric calculations from catalogue initialization, fragmentation, and simulation output recording.
+
+
+\section{Experimental Procedure}
+
+
+This study implements a stochastic debris population model, and compares debris evolution in low earth orbit (LEO) between 200km and 2000km elevation against MOCAT-SSEM, a well studied continuous population model.
+\vspace{10pt}
+
+The primary experiments divide the orbital environment in to 50km altitude shells (36 count), in which populations of active and derelict satelies are tracked, as well as debris of different mass and length. Both active and derelict satellites are tracked in 1 year age bins (1, 2, (...), 100y). The debris is tracked in a 2D histogram, with 5 debris length bins (0.0001, 0.01, 0.1, 1, 10, 100m) and four area-to-mass bins (0.001, 0.01, 0.1, 1, 10 $m^2 / kg$). The chosen satellite launch model projects the current rate of increasing satellite launches over 2023 to 2025 (based on SATCAT data) linearly, increasing yearly launches at the same rate over time. Satellite mission lifetime is modeled at a fixed duration of 15 years, after which age satellites are checked against the PMD fraction. All experiments are given a fixed start-point in 2026, directly following latest orbital environment data from SATCAT and ESA, including active and derelict satelite populations, and debris counts and estimates. The orbital altitude distribution is not a known quantity within the initialization data for smaller debris classes, and so the total LEO small fragment counts are fitted to the same distribution as the larger tracked debris populations. This is an important assumption, and has some meaningful implications, discussed later. The experiments are structured around two phases. The first phase is the launch phase, in which yearly launches continue to increase over the span of a chosen number of years until the no-further-launch (NFL) cutoff. The second phase is the propagation phase, in which no further satellites are launched, and the orbital environment is simulated for 100 additional years.
+
+\vspace{10pt}
+
+The chosen experimental scenario is designed around the collision cascade definition chosen herein. For purposes of simplicity, this study defines a scenario as cascading if, after 100 years beyond the NFL, orbital debris populations are greater than at the time of NFL. In other words, despite 100 years without further satellite launches, will the orbital environment still be as or more hazardous than when we launched our last satellite. The primary experiments test six scenarios over two experimental parameters. We test the simulation from initial state, with 90\%, 95\%, and 99\% post-mission-disposal compliance rate. For each of these PMD compliance rates, we examine the outcomes using both a 30 year and 50 year NFL time. For each of these parameter sets, 10 trials are run. These are performed using the same 10 seeds for each (42-51) for reproducibility. 
+
+\vspace{10pt}
+
+Sensitivity testing was also performed <INSERT PROCEDURE HERE>
+
+% Experimental Procedure
+\input{source/experimental_procedure.tex}
+
+
+\section{Data and Calculations}
+\subsection{Atmospheric decay verification}
+The reference atmospheric module was tested independently of the collision and fragmentation routines using synthetic populations in three 50~km shells. All four tests in the supplied repository (\texttt{tests/test\_atmosphere.py}) passed when executed directly using Python 3.12 and NumPy 2.3.5. The tests checked:
+\begin{enumerate}
+    \item \textbf{Physical behaviour:} transition probability increased with density and area-to-mass ratio, and was zero at zero atmospheric density.
+    \item \textbf{Conservation and reproducibility:} the difference between initial and final counts equalled the number removed at the lower boundary; repeating the step with an identical seed reproduced the updated populations.
+    \item \textbf{Shell and bin preservation:} under a deliberately large timestep for which departure probabilities approached unity, each object moved down exactly one shell or was removed at the boundary. Age and debris-property bins were retained.
+    \item \textbf{Zero timestep:} setting \(\Delta t=0\) left populations unchanged and produced no removals.
+\end{enumerate}
+These tests verify the reference implementation against its mathematical and population-update rules. Both core configurations use this same atmosphere module. These tests do not independently validate the density approximation against real orbital lifetimes or verify the complete coupled simulation.
+
+\paragraph{Analytical consistency check.}
+To illustrate altitude dependence, the configured density profile and the uploaded atmospheric module functions \texttt{decay\_rate} and \texttt{transition\_probability} were evaluated using the configured representative satellite mass of 500~kg, drag area of 4~m$^2$ (\(A/m=0.008\,\mathrm{m^2\,kg^{-1}}\)), and \(C_D=2.2\). A 50~km shell width and illustrative timestep of 62,500~s (the largest maximum timestep tested in the full simulation) were used. The three target altitudes in Table~\ref{tab:atmos_check_eshaal} are evaluation points of the continuous approximation rather than actual grid midpoints. This independently reproduces the model equations using the same code and parameter values.
+
+\begin{center}
+\begin{minipage}{\linewidth}\centering
+\refstepcounter{table}\label{tab:atmos_check_eshaal}
+\textbf{Table \thetable:} Calculated atmospheric decay quantities for fixed object properties.\\[4pt]
+\small
+\begin{tabular}{rrrrr}
+\toprule
+$h$ (km) & $\rho$ (kg/m$^3$) & $|dh/dt|$ (m/s) & $\tau$ (days) & $p$ \\
+\midrule
+350 & $4.865\times10^{-12}$ & $4.432\times10^{-3}$ & 130.6 & $5.524\times10^{-3}$ \\
+550 & $1.849\times10^{-13}$ & $1.709\times10^{-4}$ & 3386 & $2.136\times10^{-4}$ \\
+1200 & $6.539\times10^{-16}$ & $6.322\times10^{-7}$ & $9.153\times10^5$ & $7.903\times10^{-7}$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{center}
+
+The calculated transition probability at 350~km is nearly 26 times larger than at 550~km and approximately 7000 times larger than at 1200~km. These values quantify the expected altitude dependence within the assumed model; the residence times refer to a single shell, not total orbital lifetimes. They are deterministic function outputs, not measured values or population outputs from the final Monte Carlo runs, so no experimental error bars are assigned. For comparison, at the actual midpoint of the 300--350~km shell (325~km), the configured density is $8.316\times10^{-12}$~kg/m$^3$, the module gives $|dh/dt|=7.562\times10^{-3}$~m/s, and $p=0.009407$ for the same timestep and representative satellite.
+
+For a population of \(N=1000\) objects with the same properties at 350~km, the binomial model predicts a mean of \(Np\approx5.52\) departures with standard deviation \(\sqrt{Np(1-p)}\approx2.34\) departures per illustrative timestep. This theoretical spread describes sampling uncertainty at fixed physical inputs, not uncertainty in the atmospheric density approximation itself.
+
+\paragraph{Numerical sensitivity.}
+The dimensionless ratio \(\Delta t/\tau_i\) determines the resolution of the stochastic update. Large values can produce a departure probability near unity even when an object could physically traverse several shells in that interval. Restricting an object to one shell per timestep may consequently underestimate rapid decay. The full-model timestep comparison in the timestep sensitivity subsection of the Results measures sensitivity of the coupled system, but an atmosphere-only convergence experiment would be required to isolate this particular effect. Independent timing of the atmospheric module and shell-width convergence were not established by the supplied final results.
+
+
+
+
+\section{Results}
+\input{source/results}
+
+\section{Discussion}
+\input{source/discussion}
+
+
+
+\section{Conclusion}
+\input{source/conclusion}
+
+
+\renewcommand*{\bibfont}{\normalsize}
+\setlength\bibitemsep{0.5\baselineskip}
+\printbibliography
+
+\section{Appendix}
+**RAW CODE HERE**
+
+\end{document}

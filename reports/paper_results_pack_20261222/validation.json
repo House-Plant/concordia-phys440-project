@@ -1,0 +1,9 @@
+{
+  "baseline_runs": 60,
+  "snapshots": 180,
+  "timestep_runs": 9,
+  "all_late_population_budgets_close_exactly": true,
+  "baseline_skipped_events": 0,
+  "native_tested_tolerance_relative_change": 3.0717097152045217e-09,
+  "note": "Checks establish extraction/arithmetic consistency, not physical accuracy or numerical convergence."
+}

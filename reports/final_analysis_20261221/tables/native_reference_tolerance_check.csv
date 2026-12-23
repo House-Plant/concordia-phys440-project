@@ -1,0 +1,3 @@
+label,rtol,atol,inactive_count,source
+nominal,1e-06,1e-06,28395089.882255252,results/final_analysis_20261221/pyssem_fresh/linear_g50_pmd0.9_424752ef/summary.json
+tighter,1e-07,1e-07,28395089.79503378,results/final_analysis_20261221/pyssem_tight/linear_g50_pmd0.9_424752ef/summary.json

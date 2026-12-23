@@ -1,0 +1,75 @@
+% Additional content for the existing Data and Calculations section.
+% Insert before the existing atmospheric subsection. Requires amsmath.
+
+\subsection{Population measures}
+
+The recorded debris histograms were summed over all altitude shells and
+area-to-mass bins to obtain global debris counts above a characteristic
+length threshold $L$:
+\begin{equation}
+    N_L(t)=\sum_i\sum_{\ell:\,L_{\ell,\mathrm{lower}}\geq L}
+    \sum_q F_{i,\ell,q}(t),
+    \label{eq:dc-global-debris}
+\end{equation}
+where $F_{i,\ell,q}$ is the fragment count in altitude shell $i$, length
+bin $\ell$, and area-to-mass bin $q$. The reported thresholds coincide
+with histogram boundaries, so no interpolation within length bins was
+required. The principal population measures were debris counts with
+$L\geq1$~mm and $L\geq10$~cm; the timestep comparison additionally
+included $L\geq1$~cm.
+
+For comparison with native pySSEM, the common observable was the total
+inactive-object population,
+\begin{equation}
+    N_{\mathrm{inactive}}(t)
+    =N_{\mathrm{derelict}}(t)+N_{1\,\mathrm{mm}}(t).
+    \label{eq:dc-inactive}
+\end{equation}
+Active satellites were excluded. Matching this observable does not imply
+that the two models use identical population classes or physical closures.
+
+\subsection{Post-launch growth}
+
+For each realization and size threshold, the population after the
+100-year no-launch period was divided by its value at launch cessation:
+\begin{equation}
+    G_L=\frac{N_L(t_{\mathrm{NFL}}+100\,\mathrm{yr})}
+                 {N_L(t_{\mathrm{NFL}})}.
+    \label{eq:dc-growth-factor}
+\end{equation}
+Thus, $G_L>1$ denotes post-launch net growth, $G_L<1$ denotes net decline,
+and $G_L=1$ denotes no net change. Growth factors were calculated for
+each realization before their median and percentiles were obtained.
+This finite-horizon criterion does not by itself establish indefinite
+runaway growth or quantify collision hazard.
+
+\subsection{Ensemble summaries and uncertainty}
+
+For the main scenarios, population histories were summarized by the
+median and 10th--90th sample percentiles of ten realizations. Histories
+were interpolated onto an annual grid for plotting; that plotting grid
+did not determine the integration timestep. The post-launch growth
+figure uses the same summary statistics for the per-realization values
+of $G_L$. These percentile bands describe realization spread at fixed
+model inputs, rather than confidence intervals or uncertainty in the
+physical assumptions. The pySSEM comparison instead reports arithmetic
+ensemble means, with 10th--90th realization-percentile whiskers.
+
+The timestep comparison used arithmetic means,
+\begin{equation}
+    \overline{N}_L(h)=\frac{1}{n}\sum_{r=1}^{n}N_{L,r}(150\,\mathrm{yr};h),
+    \label{eq:dc-ensemble-mean}
+\end{equation}
+where $h$ denotes the timestep cap. Eight realizations were included at
+each setting, using seed identifiers 20000--20007. Confidence intervals
+for each mean were obtained from 20,000 bootstrap resamples of the eight
+realizations, taking the 2.5th and 97.5th percentiles of the resampled
+means. These 95\% intervals quantify uncertainty in estimating the mean,
+and have a different interpretation from the realization-percentile
+bands used in the main figures. The sensitivity calculations used
+individual collision sampling and individual breakup clouds, whereas
+the main PMD scenarios used the full optimized implementation. The
+comparison therefore assesses timestep sensitivity in the tested
+implementation, rather than directly measuring the timestep error in
+every main scenario. Two full-duration timestep settings are
+insufficient to establish a converged limiting population.

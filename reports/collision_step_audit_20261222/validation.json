@@ -1,0 +1,7 @@
+{
+  "main_trajectories": 60,
+  "all_late_collision_budgets_match": true,
+  "collision_target_n": 1000000000000,
+  "timestep_cap_s": 62500,
+  "exact_step_extrema_available": false
+}

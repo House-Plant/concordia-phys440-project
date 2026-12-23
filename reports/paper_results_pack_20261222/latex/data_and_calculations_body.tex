@@ -1,0 +1,22 @@
+The baseline dataset comprises 60 optimized-backend realizations: ten seeds
+(42--51) for each combination of 30 or 50 launch years and 90\%, 95\%, or
+99\% post-mission disposal (PMD). Each launch phase is followed by 100 years
+without launches. The assumed payload launch rate is
+$R(t)=4400+998.5t$ yr$^{-1}$, with $t$ in years. Its integral gives expected
+launch totals of 581,325 and 1,468,125 payloads for the two launch durations.
+These are scenario inputs rather than forecasts. The baseline timestep cap
+is 62,500 s; additional three-seed tests use 31,250 and 15,625 s.
+
+For each realization, $N_L(t)$ is the total number of tracked debris objects
+with characteristic length at least $L$, summed over all shells and
+area-to-mass bins. If launches end at $t_c$, the post-launch growth factor and
+late net rate are
+\begin{equation}
+ G_L=\frac{N_L(t_c+100)}{N_L(t_c)},\qquad
+ q_L=\frac{N_L(t_c+100)-N_L(t_c+50)}{50\ \mathrm{yr}}.
+\end{equation}
+Growth factors are calculated before ensemble aggregation. The figure shows
+medians and 10th--90th percentiles across realizations, rather than confidence
+intervals. Late catastrophic-event rates count events involving at least one
+intact satellite or derelict, divided by 50 years. Positive century growth is
+a finite-window diagnostic; it does not establish a permanent cascade.

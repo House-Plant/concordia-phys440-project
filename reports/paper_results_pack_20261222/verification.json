@@ -1,0 +1,13 @@
+{
+  "baseline_aggregate_groups_recomputed_and_matched": 18,
+  "portable_regeneration_from_included_inputs": "passed",
+  "pdf_page_counts": {
+    "paper_insert_preview": 3,
+    "calculation_notes": 3
+  },
+  "pdf_visual_review": "all six pages and figure inspected; no clipping or overlapping text",
+  "ruff_check": "passed",
+  "ruff_format": "passed",
+  "simulation_source_hashes_matching_saved_run": 102,
+  "scope": "New pack only. Existing report and machinery not edited."
+}

@@ -1,0 +1,73 @@
+
+% Input this file in the document body, in place of the existing
+% Data and Calculations and Results section headings.
+% Required in the preamble: \usepackage{graphicx,float}
+% All figure files are in source/ beside the main .tex file.
+
+%\section{Data and Calculations}
+\subsection{Population histories}
+
+\begin{figure}[H]
+    \centering
+    \small
+    \includegraphics[width=0.95\linewidth]{source/population_histories.png}
+    \caption{Global debris population histories for 30 years (left column)
+    or 50 years (right column) of linearly increasing payload launches,
+    followed by 100 years without launches. Rows show debris with
+    characteristic length $L\geq1$ mm (top) and $L\geq10$ cm (bottom).
+    Colours distinguish 90\%, 95\%, and 99\% post-mission disposal (PMD)
+    compliance. Curves show the medians of ten optimized-backend
+    realizations per condition; shaded bands show 10th--90th sample
+    percentiles on an annual plotting grid interpolated from saved records.
+    Vertical dashed lines mark launch cessation. Population
+    axes are logarithmic. Bands describe realization spread at fixed
+    model inputs, rather than confidence intervals or physical-input
+    uncertainty.}
+    \label{fig:data-population-histories}
+\end{figure}
+
+\subsection{Post-launch debris growth}
+
+\begin{figure}[H]
+    \centering
+    \small
+    \includegraphics[width=0.95\linewidth]{source/post_launch_growth.png}
+    \caption{Debris count after 100 no-launch years divided by its value
+    when launches stop, for $L\geq1$ mm (left) and $L\geq10$ cm (right).
+    Small dots show ten individual realizations per condition. The larger
+    markers show medians and whiskers show 10th--90th sample percentiles
+    of the per-realization growth ratios. The dashed line marks zero population delta since cutoff, and both vertical axes are logarithmic. }
+    \label{fig:results-post-launch-growth}
+\end{figure}
+
+\subsection{Timestep sensitivity}
+
+\begin{figure}[H]
+    \centering
+    \small
+    \includegraphics[width=0.95\linewidth]{source/timestep_sensitivity.png}
+    \caption{Final debris counts at year 150 for 50 launch years followed
+    by 100 no-launch years, with 90\% PMD. The maximum adaptive timestep
+    is 62,500, 31,250, or 15,625 s; each setting uses trajectory seeds
+    42--44 with the full optimized backend. Coloured dots show individual
+    endpoints, black diamonds show medians, and whiskers show the full
+    three-realization range. The $L\geq1$ mm axis is logarithmic; the
+    $L\geq10$ cm axis is linear, with k denoting thousands.}
+    \label{fig:results-timestep-sensitivity}
+\end{figure}
+
+\subsection{Native pySSEM comparison}
+
+\begin{figure}[H]
+    \centering
+    \small
+    \includegraphics[width=0.95\linewidth]{source/pyssem_comparison.png}
+    \caption{Final inactive-object populations after 30 launch years
+    plus 100 no-launch years (left) or 50 launch years plus 100 no-launch
+    years (right). Inactive objects comprise derelict satellites and
+    debris $L\geq1$ mm, excluding active satellites. Blue circles show means over ten realizations, with
+    10th--90th realization-percentile whiskers, and orange squares show native
+    pySSEM endpoints. Horizontal dashed lines mark the initial inactive
+    population, and vertical axes are logarithmic. }
+    \label{fig:results-pyssem-comparison}
+\end{figure}

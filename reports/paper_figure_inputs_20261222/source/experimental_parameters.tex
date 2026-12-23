@@ -1,0 +1,46 @@
+% Input within Experimental Procedure. Requires \usepackage{longtable,booktabs}.
+\begingroup
+\small
+\begin{longtable}{@{}p{0.32\linewidth}p{0.64\linewidth}@{}}
+\caption{Main experimental settings. The initial population combines the saved satellite catalogue with a statistical small-debris background; physical properties and traffic rates are model inputs.}
+\label{tab:experimental-parameters}\\
+\toprule
+Parameter & Value \\
+\midrule
+\endfirsthead
+\toprule
+Parameter & Value (continued) \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Reference date & 24 November 2026 \\
+Spatial grid & 200--2000 km altitude; 36 shells of width 50 km \\
+Satellite age grid & 100 bins of width one year; edges 0--100 years \\
+Debris length edges & $10^{-3},10^{-2},10^{-1},1,10,100$ m \\
+Debris area-to-mass edges & $10^{-3},10^{-2},10^{-1},1,10\ \mathrm{m^2\,kg^{-1}}$ \\
+Initial intact populations & 16,541 active satellites; 1,697 derelict satellites \\
+Initial debris & 52,016,044 objects $\geq1$ mm: 51,667,887 at 1--10 mm, 336,964 at 1--10 cm, and 11,193 catalogue non-payload objects in the large-debris population \\
+Launch rate & $R(t)=4400+998.5t$ payloads yr$^{-1}$, with elapsed time $t$ in years; fixed altitude weights from 2025 payload launches \\
+Launch sampling & Independent per-shell Poisson counts from the integrated rate over each timestep \\
+Launch/no-launch phases & 30 or 50 launch years, followed by 100 years without launches; total durations 130 or 150 years \\
+PMD compliance & 90\%, 95\%, 99\% \\
+Planned service lifetime & 15 years, implemented using the one-year age grid \\
+Retirement policy & Successful PMD removes the spacecraft immediately; failures become derelicts with no later PMD retry \\
+Baseline ensemble & Ten independent seed realizations per condition, seeds 42--51 reused across six conditions; 60 trajectories in total \\
+Satellite properties & Active and derelict classes: nominal mass 500 kg, collision radius 1 m, drag area 4 m$^2$, drag coefficient 2.2 \\
+Collision speed & 10 km s$^{-1}$ in all shells \\
+Avoidance settings & Active--active probability 1; active--inactive size-dependent probability with maximum 0.99; inactive--inactive probability 0 \\
+Catastrophic threshold & $40{,}000\ \mathrm{J\,kg^{-1}}$ ($40\ \mathrm{J\,g^{-1}}$) \\
+Breakup size law & $N(\geq L)=0.1M^{0.75}L^{-1.71}$, with $M$ in kg and $L$ in m; mass correction and parent-size caps enabled \\
+Power-law cloud limit & 1 m; larger admissible fragments may be added by the mass-correction procedure \\
+Atmospheric profile & $\rho(h)=2.789\times10^{-10}(200{,}000/h)^{7.235}\ \mathrm{kg\,m^{-3}}$, with altitude $h$ in metres, evaluated at shell centres \\
+Atmospheric transport & Downward binomial shell transitions; at most one shell crossing per step; removal below 200 km \\
+Integration steps & Initial 1,000 s; minimum 10 s; maximum 62,500 s (17.36 h); adaptive controller and explicit phase/end clipping \\
+Main numerical backend & Fully optimized mode, including guarded collision tau leaping and eligible bulk breakup responses \\
+Collision tau controls & Expected-exposure guard $\epsilon=0.005$; minimum 32 expected events per eligible channel; active-object channels use SSA \\
+Bulk response controls & Minimum 128 breakup events; reference-mass upper limit 10 kg; resolution setting 64, calibration samples 32,768, calibration seed 731 \\
+Analysis windows & Exact launch cutoff and final epochs; final 50-year rates use years 80--130 or 100--150 \\
+Reported fragment thresholds & $L\geq1$ mm, $L\geq1$ cm and $L\geq10$ cm, summed over the spatial domain \\
+\end{longtable}
+\endgroup

@@ -1,0 +1,19 @@
+% Requires \usepackage{graphicx,float}; source/ is beside main.tex.
+\subsection{Sensitivity to the maximum timestep}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{source/timestep_population_endpoints.png}
+    \caption{Final debris populations after 50 years of linearly increasing
+    payload launches followed by 100 years without launches, with 90\% PMD
+    compliance. The maximum adaptive timestep is 62,500 or 15,625~s.
+    Each setting uses eight realizations with the same seed identifiers
+    (20000--20007). Blue dots show individual endpoints; black diamonds
+    show arithmetic means, with 95\% percentile-bootstrap confidence
+    intervals from 20,000 resamples. Horizontal offsets of individual
+    points are for visibility. Dotted lines join the means as a visual
+    guide. All panels use linear population axes. Collision events are
+    sampled individually and individual breakup clouds are used throughout.
+    These two timestep settings assess sensitivity but do not establish
+    a converged limiting population.}
+    \label{fig:timestep-population-sensitivity}
+\end{figure}

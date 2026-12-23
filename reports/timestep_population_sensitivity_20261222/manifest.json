@@ -1,0 +1,14 @@
+{
+  ".DS_Store": "62968b1a23a5deb6218cda1e592ddc9ba848ea47e0540e7ed79c24f23e924731",
+  "make_figures.py": "2bfc20e2ab19cebf9a3e57ad164dbfc7ddb2f3cdada37ed8f608933530936781",
+  "timestep_sensitivity.tex": "e1648de59292b73f381e24d87e7788e7792fd75d250cbd84446cf408a903b619",
+  "timestep_sensitivity_table.tex": "41985bcdc9ae6ea571e9122a0b48eca92a090a1a478f8342cd60f9020655f61d",
+  "README.md": "e543bb536106fff0cc0aacb740b7f7ebfd0c4f1500340f5fa15f9b40b4a73e88",
+  "short_window_refinement.tex": "f738f02cbc7ab7490f6584a2afeaa92d3dbfe32381c54049e45967646bada811",
+  "source/timestep_population_endpoints.png": "0d453f3c25bb453d2563cba28f3e99ae6819791f92f2e621edb0acab636adbc3",
+  "source/timestep_short_window_refinement.png": "20a69a3bc4e364179d0e223dd1add8b7de9a4a6fdb772775df4e0fcbca77bf9b",
+  "data/short_continuation_endpoints.csv": "95909518490d98174a8569a45ab1ba97979bb41c9de6cdd0749b029bedf703cf",
+  "data/full_run_statistics.csv": "6cbd0b0beeee1fec2c7179b2aa6fa057f40d1e086f46cddd095336ad2a3b2615",
+  "data/short_continuation_statistics.csv": "11a95bc495a65b45364010177ff6e0c6363cff926a1a4351568f91c9243dd5cd",
+  "data/full_run_endpoints.csv": "1c2acabf0e60ea024a5cc3c247210e6cb4652fd880b3289bf6e1d3d205b381d9"
+}

@@ -1,0 +1,85 @@
+% Suggested content; not inserted into the user's report.
+% Graphic path is relative to the current report's directory. Load graphicx.
+\providecommand{\studyfigpath}{../final_analysis_20261221/figures}
+\subsection{Post-launch debris evolution}
+We compared 30 and 50 years of linear launches followed by 100 years without
+launches, with post-mission disposal success fractions of 0.90, 0.95 and 0.99.
+Each baseline condition comprises ten independent realizations. All simulations
+used the fully optimized production backend and the same physical inputs.
+Disposal success was retained after launch cessation. Populations above 1 mm,
+1 cm and 10 cm were analysed separately.
+
+For debris at least 10 cm, all ten realizations grew over the no-launch century
+after 50 years of launches, including the 99\% disposal condition. After 30
+years of launches, the numbers with century net growth were 10/10, 9/10 and
+0/10 at 90\%, 95\% and 99\% disposal respectively. Mean net change over the
+final 50 years was positive in five of the six conditions. A century net decline
+does not establish long-term stability: the century and late-window signs are
+different statistics and sometimes differ for the same realization.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{\studyfigpath/01_population_histories.pdf}
+\caption{Population histories by minimum debris length. Solid curves show
+ensemble medians and bands show 10th--90th realization percentiles, with ten
+seeds per condition. These bands do not include physical-input uncertainty.}
+\end{figure}
+
+\subsection{Interpretation and limitations}
+Most debris objects are millimetre-scale fragments; the total count above 1 mm
+cannot be directly compared with a literature result restricted to objects
+above 10 cm. The signed fragmentation and atmospheric inventory budgets show
+whether net production exceeds removal over a specified window. Fragmentation
+net addition includes both production and consumption and is distinct from gross
+fragment yield. Catastrophic intact-object collision rates count events involving
+at least one active or derelict spacecraft, rather than all collisions.
+
+The observed frequency of finite-horizon growth is not a permanent-cascade
+probability. With ten realizations, 10/10 and 0/10 correspond to 95\% Wilson
+intervals of approximately [0.722,1] and [0,0.278], respectively. These six
+whole-domain settings do not determine an altitude-dependent 50\% threshold.
+The regional populations also inherit different launch and initial inventories,
+so their comparison does not isolate altitude alone.
+
+The native pySSEM reference and the stochastic simulation use different retirement,
+population-mapping, damage and breakup closures. Their large late-time discrepancy
+cannot be assigned to stochastic feedback without additional controlled matching.
+The fully optimized implementation also introduces tau-leaping and aggregate
+breakup approximations. Numerical and physical sensitivity results must therefore
+be reported alongside, rather than inferred from, the baseline seed spread.
+
+The physical screening runs use only one realization per parameter value and
+do not estimate ensemble effects. The length and area-to-mass grids and a matched
+individual-event-versus-production ensemble are not refined or validated by
+these controls.
+
+\subsection{Numerical sensitivity}
+The maximum timestep was halved and quartered independently, and the leap
+exposure, response-calibration sample count, response resolution and calibration
+seed were varied separately. The physical scenario remained 50 years of linear
+launches, then 100 years without, with 90\% disposal. Each completed numerical
+condition uses three trajectory seeds. The outcomes do not demonstrate
+trajectory convergence. Shared seed labels do not produce a continuously
+coupled random path after timestep or algorithm controls change.
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lrrr}\hline
+Control & $n$ & Median debris $\geq1$ mm & Median debris $\geq10$ cm \\\hline
+Baseline & 3 & $4.43\times10^{9}$ & $2.43\times10^{5}$ \\
+double response resolution & 3 & $4.19\times10^{9}$ & $2.27\times10^{5}$ \\
+double response samples & 3 & $4.38\times10^{9}$ & $2.45\times10^{5}$ \\
+half timestep & 3 & $1.89\times10^{9}$ & $1.84\times10^{5}$ \\
+other response seed & 3 & $4.36\times10^{9}$ & $2.42\times10^{5}$ \\
+quarter timestep & 3 & $1.58\times10^{9}$ & $1.85\times10^{5}$ \\
+tight leap & 3 & $4.43\times10^{9}$ & $2.43\times10^{5}$ \\
+\hline\end{tabular}
+\caption{Numerical sensitivity endpoints. Small ensembles and large stochastic
+spread limit error estimation; these medians are not a convergence proof.}
+\end{table}
+
+The physical sensitivity runs vary density, encounter speed, planned lifetime,
+maximum avoidance, initial small-fragment inventory and selected collision/damage
+mechanisms. They use one realization per setting and are screening controls,
+rather than estimates of ensemble effects. Their seed-42 baseline is an extreme
+realization of the ten-seed baseline population. Shell and age-grid controls
+also change the represented population closures. Length/A/M refinement and a
+matched individual-event-versus-production ensemble remain unresolved.

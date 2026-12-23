@@ -1,0 +1,10 @@
+claim,data_file,calculation,limit
+Higher PMD lowers baseline median post-launch growth,data/growth_factor_statistics.csv,Compare factor_median within each growth_years and threshold_m,Conditional on model and baseline timestep
+All 30-year 99% large-debris runs decline over the century,data/baseline_condition_statistics.csv,growth_years=30 pmd=0.99 threshold_m=0.1 growing_century=0 of n=10,One of ten grows over the separate final 50 years
+All 50-year large-debris runs grow over the century,data/baseline_condition_statistics.csv,growth_years=50 threshold_m=0.1 growing_century=10 at each PMD,Finite-window growth does not establish permanent runaway
+Late net growth positive in five of six large-debris ensemble means,tables/main_results_table.csv,late_net_mean_per_year positive in five rows,Mean population rates and median event rates are different summaries
+Fragmentation additions exceed atmospheric removal in five late ensemble means,data/baseline_condition_statistics.csv,For threshold_m=0.1 compare positive fragmentation mean to magnitude of negative atmosphere mean,Recorded process budget does not validate physical prescriptions
+Timestep endpoints vary and convergence is unestablished,data/numerical_summary.csv,Compare medians means and ranges across caps for each threshold,Only three seeds at one PMD and launch duration; changed random paths
+Native inactive-population gap is about 310-fold at 50-year 90% PMD,data/native_comparison_calculated.csv,8789701661.5 divided by 28395089.882255252 = 309.55005594,Definitions retirement and breakup prescriptions differ
+Tested native tolerance change does not explain this gap,data/reference_tolerance.csv,Absolute difference divided by nominal inactive count = 3.0717097e-9,One reference condition and one tolerance control
+Longer linear launch history changes both cumulative traffic and final rate,data/expected_launches.csv,Integrate 4400+998.5t over 30 or 50 years,Expected payload inputs not observed Poisson draws or forecasts
