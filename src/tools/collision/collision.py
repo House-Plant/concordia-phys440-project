@@ -1,8 +1,7 @@
 import numpy as np
+from numba import njit
 
 from tools.core.state import SimulationState
-
-from .sampling import sample_compiled_step
 
 
 class CollisionModule:
@@ -114,11 +113,13 @@ class CollisionModule:
 
     # 9. CALCULATE COLLISION RATES
 
-    def get_collision_rates(self, channels, coefficients, counts):
+    @staticmethod
+    @njit(cache=True)
+    def get_collision_rates(channels, coefficients, counts):
         i = channels[:, 0]
         j = channels[:, 1]
-        a = counts[i].astype(float)
-        b = counts[j].astype(float)
+        a = counts[i].astype(np.float64)
+        b = counts[j].astype(np.float64)
         pairs = np.where(i == j, a * (a - 1) / 2, a * b)
         return pairs * coefficients
 
@@ -130,9 +131,13 @@ class CollisionModule:
         channels, coefficients = self.get_collision_channels(state, entities, shell)
         collisions = {}
         elapsed_time = 0.0
+        # Reuse scratch arrays and the bound rate function inside the original loop.
+        cumulative_rates = np.empty(len(channels))
+        area_mass_cumulative = np.empty(remaining_debris.shape[1], dtype=np.int64)
+        get_rates = self.get_collision_rates
 
         while elapsed_time < state.dt:
-            rates = self.get_collision_rates(channels, coefficients, remaining_counts)
+            rates = get_rates(channels, coefficients, remaining_counts)
             total_rate = rates.sum()
             if total_rate <= 0:
                 break
@@ -140,8 +145,9 @@ class CollisionModule:
             if elapsed_time >= state.dt:
                 break
 
+            np.cumsum(rates, out=cumulative_rates)
             channel_index = np.searchsorted(
-                rates.cumsum(), rng.random() * total_rate, side="right"
+                cumulative_rates, rng.random() * total_rate, side="right"
             )
             participants = []
             for index in channels[channel_index]:
@@ -149,10 +155,9 @@ class CollisionModule:
                 if entity[0] == "debris":
                     length_bin = entity[2]
                     draw = rng.integers(remaining_counts[index])
+                    np.cumsum(remaining_debris[length_bin], out=area_mass_cumulative)
                     area_mass_bin = int(
-                        np.searchsorted(
-                            remaining_debris[length_bin].cumsum(), draw, side="right"
-                        )
+                        np.searchsorted(area_mass_cumulative, draw, side="right")
                     )
                     entity = ("debris", shell, length_bin, area_mass_bin)
                     remaining_debris[length_bin, area_mass_bin] -= 1
@@ -167,10 +172,6 @@ class CollisionModule:
     # 11. SIMULATION STEP
 
     def step(self, state: SimulationState) -> None:
-        mode = getattr(self.config, "sampling", "compiled")
-        if mode != "python":
-            sample_compiled_step(self, state, mode)
-            return
         rng = state.rng("collision")
         collisions = {}
         for shell in range(state.active_counts.shape[0]):

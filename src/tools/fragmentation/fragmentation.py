@@ -48,8 +48,6 @@ import numpy as np
 
 from tools.core.state import SimulationState
 
-from .breakup_sampling import sample_fast_breakups
-
 # Default settings, can be overriden by the module config
 Default_Config = {
     # Name of stream requested from state.rng()
@@ -94,8 +92,6 @@ class FragmentationModule:
 
     def __init__(self, module_config):
         self.config = module_config
-        self.scalar_bookkeeping = getattr(module_config, "scalar_bookkeeping", False)
-        self.cached_pairs = getattr(module_config, "cached_pairs", False)
 
         # Merge the user config on top of the defaults
         self.settings = self.load_settings(module_config)
@@ -153,6 +149,7 @@ class FragmentationModule:
 
         # Expected fragments per length bin, saved for each (M, length cap) already seen
         self.expected_cache = {}
+        self.remnant_geometry_cache = {}  # Static grid geometry, keyed by parent cap.
 
         # Diagnostics that the recorder module can read after each step
         self.last_step = None
@@ -216,27 +213,15 @@ class FragmentationModule:
             raise ValueError("Colliding entities must be in the same shell.")
 
         # Begin: Added this to skip empty populations before reading tracked masses
-        if self.cached_pairs:
-            first_count = state.get_entity_count(first)
-            second_count = state.get_entity_count(second)
-            available = self.limit_events(
-                first_count, second_count, first == second, 1, False
-            )
-        else:
-            available = self.possible_events(state, first, second, 1, False)
-        if available == 0:
+        if self.possible_events(state, first, second, 1, False) == 0:
             summary["collisions"] += number_of_events
             summary["skipped_events"] += number_of_events
             return
         # End change
 
         # Masses of both objects and the relative speed in this shell
-        if self.cached_pairs:
-            mass_first = state.get_entity_mean_mass(first, first_count)
-            mass_second = state.get_entity_mean_mass(second, second_count)
-        else:
-            mass_first = self.entity_mass(state, first)
-            mass_second = self.entity_mass(state, second)
+        mass_first = self.entity_mass(state, first)
+        mass_second = self.entity_mass(state, second)
         speed = float(state.relative_speed_m_s[shell])
 
         # The heavier object is the target, the lighter one is the projectile
@@ -256,23 +241,9 @@ class FragmentationModule:
         catastrophic = specific_energy >= self.catastrophic_threshold
 
         # Earlier pairs this step may already have destroyed some of these objects
-        if self.cached_pairs:
-            target_count, projectile_count = (
-                (first_count, second_count)
-                if target == first
-                else (second_count, first_count)
-            )
-            events = self.limit_events(
-                target_count,
-                projectile_count,
-                target == projectile,
-                number_of_events,
-                catastrophic,
-            )
-        else:
-            events = self.possible_events(
-                state, target, projectile, number_of_events, catastrophic
-            )
+        events = self.possible_events(
+            state, target, projectile, number_of_events, catastrophic
+        )
         summary["collisions"] += number_of_events
         summary["skipped_events"] += number_of_events - events
         if events == 0:
@@ -487,22 +458,6 @@ class FragmentationModule:
     ):
         """Sample `events` identical breakups. Returns the summed fragment counts with shape [L, Q]."""
 
-        mode = getattr(self.config, "sampling", "compiled")
-        if mode == "compiled":
-            return sample_fast_breakups(
-                self,
-                state,
-                reference_mass,
-                mass_budget,
-                events,
-                power_law_cap,
-                large_fragment_cap,
-                rng,
-                summary,
-            )
-        if mode != "python":
-            raise ValueError(f"Unknown breakup sampling mode: {mode}")
-
         expected = self.cached_expected_fragments(state, reference_mass, power_law_cap)
         length_bins = len(state.length_edges_m) - 1
         area_to_mass_bins = len(state.area_to_mass_edges_m2_per_kg) - 1
@@ -651,6 +606,9 @@ class FragmentationModule:
         self.heaviest_length_bin, self.heaviest_area_to_mass_bin = np.unravel_index(
             order, state.debris_mass_kg.shape
         )
+        self.sorted_fragment_masses = state.debris_mass_kg[
+            self.heaviest_length_bin, self.heaviest_area_to_mass_bin
+        ]
 
     def area_to_mass_bin_probabilities(self, length, area_to_mass_edges):
         """Probability of each area-to-mass bin for fragments of a given length."""
@@ -782,7 +740,7 @@ class FragmentationModule:
             # Too heavy: remove the heaviest fragments until the cloud fits
             if cloud_mass > mass_budget:
                 removed_count, removed_mass = self.enforce_mass_budget(
-                    state, cloud, mass_budget
+                    state, cloud, mass_budget, cloud_mass
                 )
                 summary["fragments_removed_for_mass"] += removed_count
                 cloud_mass -= removed_mass
@@ -794,7 +752,7 @@ class FragmentationModule:
                     state, cloud, missing_mass, large_fragment_cap, rng, summary
                 )
 
-    def enforce_mass_budget(self, state, fragments, mass_budget):
+    def enforce_mass_budget(self, state, fragments, mass_budget, total_mass=None):
         """Remove the heaviest fragments until the cloud fits in the mass budget.
 
         Changes fragments in place. Returns (number removed, mass removed in kg).
@@ -802,7 +760,9 @@ class FragmentationModule:
         cumulative sum instead of a Python loop over every cell.
         """
         masses = state.debris_mass_kg
-        total_mass = float((fragments * masses).sum())
+        # conserve_mass already calculated this value for every cloud.
+        if total_mass is None:
+            total_mass = float((fragments * masses).sum())
         if total_mass <= mass_budget:
             return 0, 0.0
 
@@ -812,7 +772,7 @@ class FragmentationModule:
         length_bins = self.heaviest_length_bin
         area_to_mass_bins = self.heaviest_area_to_mass_bin
         counts = fragments[length_bins, area_to_mass_bins]
-        cell_masses = masses[length_bins, area_to_mass_bins]
+        cell_masses = self.sorted_fragment_masses
 
         # Mass removed if we empty the cells one after the other, heaviest first
         cumulative_mass = np.cumsum(counts * cell_masses)
@@ -849,15 +809,26 @@ class FragmentationModule:
         masses = state.debris_mass_kg
         area_to_mass_bin_count = masses.shape[1]
 
-        # Largest length bin a fragment can be in: it cannot be bigger than its parent
-        top_bin = len(length_edges) - 2
-        if large_fragment_cap is not None:
-            while top_bin > 0 and length_edges[top_bin] >= large_fragment_cap:
-                top_bin -= 1
+        # Only geometry is cached; all original random draws still occur per event.
+        if large_fragment_cap not in self.remnant_geometry_cache:
+            # Largest length bin a fragment can be in: it cannot be bigger than its parent
+            top_bin = len(length_edges) - 2
+            if large_fragment_cap is not None:
+                while top_bin > 0 and length_edges[top_bin] >= large_fragment_cap:
+                    top_bin -= 1
 
-        # Draw one area-to-mass bin for every allowed length bin at once (SBM distribution of each length bin)
-        length_bins = np.arange(top_bin + 1)
-        cumulative = self.area_to_mass_cumulative[length_bins]
+            length_bins = np.arange(top_bin + 1)
+            cumulative = self.area_to_mass_cumulative[length_bins]
+            self.remnant_geometry_cache[large_fragment_cap] = (
+                top_bin,
+                length_bins,
+                cumulative,
+            )
+        top_bin, length_bins, cumulative = self.remnant_geometry_cache[
+            large_fragment_cap
+        ]
+
+        # Draw one area-to-mass bin for every allowed length bin at once.
         uniform = rng.random(top_bin + 1) * cumulative[:, -1]
         area_to_mass_bins = (cumulative <= uniform[:, None]).sum(axis=1)
         area_to_mass_bins = np.minimum(area_to_mass_bins, area_to_mass_bin_count - 1)
@@ -889,28 +860,10 @@ class FragmentationModule:
     ):
         """How many of the sampled events can happen with the objects that are still available."""
 
-        if self.scalar_bookkeeping:
-            target_count = state.get_entity_count(target)
-            projectile_count = state.get_entity_count(projectile)
-        else:
-            counts = state.get_entity_counts([target, projectile])
-            target_count = int(counts[0])
-            projectile_count = int(counts[1])
+        target_count = state.get_entity_count(target)
+        projectile_count = state.get_entity_count(projectile)
 
-        return self.limit_events(
-            target_count,
-            projectile_count,
-            target == projectile,
-            number_of_events,
-            catastrophic,
-        )
-
-    @staticmethod
-    def limit_events(
-        target_count, projectile_count, same_class, number_of_events, catastrophic
-    ):
-        """Original availability rule; counts may be reused within this pair."""
-        if same_class:
+        if target == projectile:
             # Both objects come from the same class
             if catastrophic:
                 possible = target_count // 2
@@ -959,10 +912,7 @@ class FragmentationModule:
         if number <= 0:
             return 0.0
         if entity[0] == "debris":
-            if self.scalar_bookkeeping:
-                removed_mass = state.remove_debris_cell(entity, number)
-            else:
-                removed_mass = state.remove_entities([(entity, number)])[0]
+            removed_mass = state.remove_debris_cell(entity, number)
         else:
             removed_mass = state.remove_satelites(
                 [(entity, number)], random_generator=rng
@@ -974,20 +924,7 @@ class FragmentationModule:
 
     def add_debris_to_state(self, state, new_debris):
         """Add the [S, L, Q] array of new debris to the state in one call."""
-        if self.scalar_bookkeeping:
-            state.add_debris_histogram(new_debris)
-            return
-        additions = []
-        for index in np.argwhere(new_debris > 0):
-            shell = int(index[0])
-            length_bin = int(index[1])
-            area_to_mass_bin = int(index[2])
-            entity = ("debris", shell, length_bin, area_to_mass_bin)
-            additions.append(
-                (entity, int(new_debris[shell, length_bin, area_to_mass_bin]))
-            )
-        if len(additions) > 0:
-            state.add_entities(additions)
+        state.add_debris_histogram(new_debris)
 
     def pair_type(self, first, second):
         names = [first[0], second[0]]
@@ -996,9 +933,7 @@ class FragmentationModule:
 
     # Begin: Replaced with this to use each population pool's tracked mean mass
     def entity_mass(self, state, entity):
-        if self.scalar_bookkeeping:
-            return state.get_entity_mean_mass(entity)
-        return float(state.get_entity_mean_mass_kg([entity])[0])
+        return state.get_entity_mean_mass(entity)
 
     # End change
 

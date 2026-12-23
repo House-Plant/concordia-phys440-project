@@ -1,34 +1,59 @@
 # PHYS440 orbital-debris simulation
 
-This branch packages the original-based, non-leaping implementation we
-previously developed. The collision and fragmentation modules retain their
-original Python methods, physical formulas and fragmentation pair loop. Their
-default execution uses the agreed compiled individual samplers, CDF tables,
-scalar bookkeeping and cached participant counts. Atmospheric transport retains
-the shared vectorized update. SATCAT/ESA importers, source/sink, state/controller,
-CSV recorder and a basic runner are included.
+A small runnable project based directly on `collision_opt_2.py` and
+`fragmentation_opt_3.py` from commit `cbd33e9`. The original SSA collision loop,
+participant reservation, fragmentation pair loop, Python fragment-cloud draws,
+physical laws and mass correction are the active implementation.
 
-The full production backend, collision leaping, aggregate breakup responses,
-shell threading, plotting, analysis and report files are absent.
+Each physics module contains its own sampling code. There are no replacement
+sampling modules, shared compiled kernels, CDF tables, bulk breakup responses,
+or alternate backends. Plotting, analysis and report code are excluded.
 
-### Relationship to the originals
+## Local optimizations
 
-- `collision/collision.py` is the previously agreed original-based version of
-  `collision_opt_2.py`: all original methods remain, plus the compiled dispatch.
-- `fragmentation/fragmentation.py` is the previously agreed original-based
-  version of `fragmentation_opt_3.py`. Its original cloud sampling and mass
-  correction methods are retained, with a small fast dispatch at the start of
-  the original sampling method.
-  The original pair loop, cratering and physical laws remain in this module;
-  scalar access and per-pair caching avoid repeated array allocations.
-- `collision/sampling.py`, `fragmentation/breakup_sampling.py`, the CDF tables,
-  and `core/compiled_kernels.py` contain only the required non-leaping helpers.
-- The default `sampling = "compiled"` selects those helpers. The original
-  Python samplers remain available in the same modules with `sampling = "python"`;
-  there are no duplicate historical module files or separate public mode configs.
+- Compile the existing collision-rate formula with `@njit(cache=True)` in the
+  collision module. This compiles that same formula; it does not replace SSA.
+- Reuse collision cumulative-sum arrays instead of allocating them every event.
+- Use scalar state getters and proportional single-cell debris removal.
+- Add the final fragment histogram through the existing vectorized state method.
+- Cache fixed remnant geometry and sorted representative masses.
+- Reuse cloud masses already calculated by the original conservation routine.
 
-The source originals and the original-based implementation are preserved in
-commit `cbd33e9` on the report branch, making these changes directly reviewable.
+No original methods are removed or redirected to another sampler. The collision
+module has its original 12 methods; fragmentation has its original 31 methods.
+The original full-step reservation rule is used: surviving participants are not
+reused by the collision sampler within the step.
+
+### Source retention
+
+Comparison with the exact originals, excluding blank and comment-only lines:
+
+| Module | Current code lines matching original | Original code lines retained |
+|---|---:|---:|
+| Collision | 89.7% | 93.8% |
+| Fragmentation | 97.3% | 97.7% |
+
+An ordered Python-token comparison, also excluding comments and whitespace,
+finds 93.0% of current collision tokens and 98.5% of current fragmentation tokens
+in the originals. No padding or hidden replacement implementation is used to
+meet these percentages.
+
+The source originals remain in Git history, so a direct comparison is available:
+
+```sh
+git diff cbd33e9:src/tools/reference/collision_opt_2.py HEAD:src/tools/collision/collision.py
+git diff cbd33e9:src/tools/reference/fragmentation_opt_3.py HEAD:src/tools/fragmentation/fragmentation.py
+```
+
+## Mass accounting
+
+The original `fragmentation_opt_3.py` already budgets actual removed parent
+masses, applies heaviest-first cloud trimming and stochastic residual deposition,
+and debits surviving targets for actual crater ejecta. That handling is retained.
+The discrete cloud correction conserves mass in expectation, rather than forcing
+every single catastrophic cloud to have exactly its parent's mass. Cratering
+checks verify the realized ejecta debit and nonnegative tracked mass. The mass
+ledger counts cratering in `mass_removed_kg`; it must not be subtracted twice.
 
 ## Run
 
@@ -37,83 +62,70 @@ Use Python 3.12 and uv:
 ```sh
 uv sync --locked
 
-# Short check of initialization, both launch phases, and output.
+# Short run through both phases.
 uv run --locked python -m tools --launch-years 0.01 --no-launch-years 0.01 \
-  --output results/smoke.csv
+  --output results/smoke-new.csv
 
-# Main scenario; change the seed/output for additional realizations.
+# Full scenario; change seed and output for additional realizations.
 uv run --locked python -m tools --launch-years 50 --no-launch-years 100 \
   --pmd 0.9 --seed 42 --timestep 62500 --output results/seed42.csv
 ```
 
-The installed `orbital-debris` command accepts the same arguments. `--help`
-lists the controls. Initial compilation takes longer than subsequent runs.
-Existing output files are preserved; choose another filename for a new run.
+The installed `orbital-debris` command accepts the same arguments; use `--help`
+for the options. Existing outputs are preserved, so choose another filename for
+another run. Results contain a CSV and a `.metadata.json` with numerical settings,
+completion status, actual timestep extrema and per-shell collision peaks.
 
-Each run writes a CSV and a companion `.metadata.json` containing the numerical
-settings, completion status, actual timestep extrema, and the maximum observed
-collisions in one step for each shell. CSV `collision_events` counts events over
-the saved interval `dt_s`, not just its last integration step. The first row for
-each shell is the initial state, with zero elapsed time. Outputs are monthly by
-default; `--record-interval 0` saves every step.
+CSV `collision_events` counts collisions over its saved interval `dt_s`, not
+only the final integration step. The first record is the initial state. Output
+is monthly by default; `--record-interval 0` records each step.
 
-## Numerical settings
+## Experimental settings
 
-The physical inputs and individual-event model are inherited from the parent:
-36 altitude shells from 200–2000 km, five length bins beginning at 1 mm,
-four area-to-mass bins, one-year age bins, 15-year planned service lifetime,
-and immediate removal on successful PMD. Noncatastrophic inactive targets may
-be reused during the collision stage using its frozen mass classification.
-The modules run in source/sink, collision, fragmentation, atmosphere order.
+Physical inputs, controller and shared atmosphere/source modules are retained
+from the parent checkout: 36 shells at 200–2000 km, five length bins beginning
+at 1 mm, four area-to-mass bins, one-year age bins, 15-year planned mission
+lifetime, and immediate removal on successful PMD.
 
-The inherited collision-count control is **n = 10^12**, so the default
-62,500-second cap ordinarily determines the timestep. The configured minimum
-is 10 seconds and the initial step is 1,000 seconds. Set `--collision-limit`
-to choose another n and `--timestep` to refine the cap. The collision-rate
-history window remains 625,000 seconds when the cap changes. Exact phase
-boundaries can require steps shorter than the minimum. Individual collision
-sampling does not remove timestep, histogram, or process-splitting errors.
-No claim of timestep convergence is made.
+The inherited core setting is **n = 10^12**, so the default 62,500-second cap
+ordinarily determines the timestep. The initial step is 1,000 seconds and the
+configured minimum is 10 seconds. Use `--collision-limit` to change n and
+`--timestep` to change the cap. The rate-history window stays 625,000 seconds;
+phase boundaries may require shorter final steps. Sampling individually does
+not establish timestep convergence.
+
+## Verification and timing
+
+84 functional tests pass, including repeated cratering, disabling transfers,
+actual eroded parent masses, and mass-ledger checks. Direct comparisons against
+the originals also matched every population and mass array, collision tally and
+non-timing fragmentation tally after 200 early-state steps, 14 year-100 steps,
+and one dense year-150 step with matched seeds. Three short, matched-state
+benchmark ensembles (three seeds each; no recording; warm-up excluded) measured
+approximately **1.22–1.26 times the original throughput**, or about 18–21% less
+CPU time. These modest gains replace the earlier, more invasive compiled-sampler
+speedups. They are not full 150-year timing measurements.
 
 ## Files
 
 ```text
-data/raw/                 SATCAT catalogue and ESA altitude-density profile
-src/tools/run.py          command-line simulation runner
-src/tools/core/           state, initialization, controller, RNG and kernels
-src/tools/data_import/    catalogue and debris-population importers
-src/tools/collision/      collision rates and individual-event sampling
-src/tools/fragmentation/  breakup physics, cloud sampling and mass accounting
-src/tools/atmosphere/     stochastic shell transport and boundary removal
+data/raw/                 SATCAT catalogue and ESA density profile
+src/tools/run.py          command-line runner
+src/tools/core/           controller, state, initialization and random streams
+src/tools/data_import/    catalogue and joint-population importers
+src/tools/collision/      original collision module with local optimizations
+src/tools/fragmentation/  original fragmentation module with local optimizations
+src/tools/atmosphere/     shared atmospheric shell transport
 src/tools/sourcesink/     launch projections, aging and disposal
-src/tools/recorder/       interval event totals and population snapshots
-tests/                   functional physics, recorder and runner checks
+src/tools/recorder/       CSV interval totals and population snapshots
+tests/                   functional physics and output checks
 ```
 
-Each module has one `config/default_config.py`. Source/sink also has a small
-`none_config.py` for the no-launch phase. Core physical and integration inputs
-are in `src/tools/core/config/default_config.py`. The ESA data README records
-the small-debris distribution assumptions and provenance.
-
-## Check
+Each module has a `config/default_config.py`; source/sink also has the no-launch
+configuration. SATCAT/ESA assumptions and provenance are in `data/raw/esa/README.md`.
 
 ```sh
 uv run --locked ruff check src tests
 uv run --locked ruff format --check src tests
 uv run --locked pytest -q
 ```
-
-Validation of this reduction: 80 functional tests pass. A separate seeded
-comparison against the parent individual-event implementation matched all
-counts, masses, and final collision tallies exactly over 300 early-state steps
-and 100 steps from a dense year-150 checkpoint. This is a regression check,
-not a numerical-convergence claim.
-
-The original-module restoration was also checked directly against
-`collision_opt_2.py` and `fragmentation_opt_3.py` from `cbd33e9`: all 12
-collision methods and all 31 fragmentation methods remain. The original
-collision sampler matched exactly for two seeds. Fragmentation state and
-non-timing tallies matched the original pair handler for Python clouds,
-compiled clouds, and compiled clouds with CDF tables, using the same cloud
-sampler in each pairwise check. The original Python cloud sampler remains
-inside its original `sample_breakups` method; its code was not moved away.
